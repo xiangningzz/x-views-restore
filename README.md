@@ -21,7 +21,7 @@ A minimal, zero-permission, local-only Chrome / Edge extension that restores pos
 
 ### 方式一：直接下载安装包（推荐，30 秒搞定）
 
-1. 点击页面右侧的 **Releases**，下载最新版本的 **`x-views-restore-v1.0.0.zip`**。
+1. 点击页面右侧的 **Releases**，下载最新版本的压缩包（例如 **`x-views-restore-v1.0.1.zip`**）。
 2. 将压缩包解压到本地任意固定文件夹（例如 `~/extensions/x-views-restore`，**不要删除解压后的文件夹**，Chrome 运行扩展需要读取它）。
 3. 在 Chrome 地址栏输入 `chrome://extensions` 回车（Edge 浏览器输入 `edge://extensions`）。
 4. 打开页面右上角的 **「开发者模式」**（Developer mode）开关。
@@ -31,7 +31,7 @@ A minimal, zero-permission, local-only Chrome / Edge extension that restores pos
 ### 方式二：通过源码安装
 
 ```bash
-git clone https://github.com/<owner>/x-views-restore.git
+git clone https://github.com/xiangningzz/x-views-restore.git
 ```
 然后在 `chrome://extensions` 开启开发者模式 → 加载已解压的扩展程序 → 选择仓库根目录即可。
 
