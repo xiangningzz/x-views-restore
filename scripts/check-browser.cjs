@@ -73,29 +73,69 @@ async function check() {
     const idEn = "2132725026411642996";
 
     const zhHtml = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><style>
-      body { margin: 0; font: 14px system-ui; }
+      body { margin: 0; font: 14px system-ui; background: #fff; }
+      .card { padding: 12px 16px; border-bottom: 1px solid #eff3f4; }
+      /* Classic X 20px row with flex-start Grok icon (the exact case that misaligned at 36px!) */
+      .classic-bar { display: flex; align-items: flex-start; min-height: 20px; width: 516px; }
+      .classic-slot { display: flex; flex: 1 1 0%; min-width: 0; align-items: center; height: 20px; }
+      .classic-btn { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0; border: 0; background: none; color: rgb(83, 100, 113); font: 400 15px/20px system-ui; }
+      .classic-btn span { font-size: 13px; line-height: 16px; }
+      .classic-btn.liked { color: rgb(249, 24, 128); }
+      .classic-btn svg { width: 18.75px; height: 18.75px; display: block; fill: currentColor; }
+      .classic-trailing { display: flex; align-items: center; flex: none; gap: 12px; height: 20px; }
+      .classic-grok { align-self: flex-start; height: 20px; padding: 0; border: 0; background: none; color: rgb(83, 100, 113); }
+      /* New Tailwind X action bar */
       .bar { display: flex; align-items: center; width: 534px; height: 20px; }
       .slot { flex: 1 1 0%; min-width: 0; }
+      .x-engagement-pill { display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 10px; color: rgb(113, 118, 123); font: 400 15px/20px system-ui; }
+      .x-engagement-pill svg { width: 18.75px; height: 18.75px; display: block; fill: currentColor; }
+      .x-engagement-pill span { font-size: 13px; line-height: 16px; }
       .hidden { display: none; }
       .trailing { flex: none; display: flex; }
     </style></head><body>
-      <div id="native-btn" role="link">
+      <div id="classic-liked" class="card" role="link">
+        <a aria-hidden="true" href="/aurora/status/2132725026411642990" tabindex="-1"></a>
+        <article>
+          <div><a href="/aurora/status/2132725026411642990">3h</a></div>
+          <div role="group" class="classic-bar" aria-label="17 回复、1 转帖、16 点赞、3287 次观看">
+            <div class="classic-slot"><button class="classic-btn" data-testid="reply" aria-label="17 回复"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg><span>17</span></button></div>
+            <div class="classic-slot"><button class="classic-btn" data-testid="retweet" aria-label="1 转帖"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg><span>1</span></button></div>
+            <div class="classic-slot"><button class="classic-btn liked" data-testid="unlike" aria-label="16 点赞"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg><span>16</span></button></div>
+            <div class="classic-trailing"><button class="classic-grok" aria-label="Grok">Ø</button><button class="classic-btn" aria-label="书签">🔖</button><button class="classic-btn" aria-label="分享">↗</button></div>
+          </div>
+        </article>
+      </div>
+      <div id="classic-row2" class="card" role="link">
+        <a aria-hidden="true" href="/yun/status/2132725026411642989" tabindex="-1"></a>
+        <article>
+          <div><a href="/yun/status/2132725026411642989">1h</a></div>
+          <div role="group" class="classic-bar" aria-label="5 回复、4 点赞、83400 次观看">
+            <div class="classic-slot"><button class="classic-btn" data-testid="reply" aria-label="5 回复"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg><span>5</span></button></div>
+            <div class="classic-slot"><button class="classic-btn" data-testid="retweet" aria-label="0 转帖"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></button></div>
+            <div class="classic-slot"><button class="classic-btn" data-testid="like" aria-label="4 点赞"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg><span>4</span></button></div>
+            <div class="classic-trailing"><button class="classic-grok" aria-label="Grok">Ø</button><button class="classic-btn" aria-label="书签">🔖</button><button class="classic-btn" aria-label="分享">↗</button></div>
+          </div>
+        </article>
+      </div>
+      <div id="native-btn" class="card" role="link">
         <a aria-hidden="true" href="/alice/status/${idNativeBtn}" tabindex="-1"></a>
         <article>
           <div><a href="/alice/status/${idNativeBtn}">1小时</a></div>
           <div role="group" class="bar" aria-label="10 回复、20 点赞、4287 次观看">
-            <div class="slot" data-engagement-action="like"><button aria-label="20 点赞">20</button></div>
-            <div class="slot"><button aria-label="4287 次观看. 查看帖子分析">4287</button></div>
+            <div class="slot" data-engagement-action="reply"><button class="x-engagement-button" aria-label="10 回复"><span class="x-engagement-pill">10</span></button></div>
+            <div class="slot" data-engagement-action="like"><button class="x-engagement-button" aria-label="20 点赞"><span class="x-engagement-pill">20</span></button></div>
+            <div class="slot"><button class="x-engagement-button" aria-label="4287 次观看. 查看帖子分析"><span class="x-engagement-pill">4287</span></button></div>
             <div class="trailing"><button aria-label="书签">🔖</button></div>
           </div>
         </article>
       </div>
-      <div id="group-aria" role="link">
+      <div id="group-aria" class="card" role="link">
         <a aria-hidden="true" href="/bob/status/${idGroupAria}" tabindex="-1"></a>
         <article>
           <div><a href="/bob/status/${idGroupAria}">2小时</a></div>
           <div role="group" class="bar" aria-label="8 回复、1 转帖、16 点赞、1 书签、30942 次观看">
-            <div class="slot" data-engagement-action="like"><button aria-label="16 点赞">16</button></div>
+            <div class="slot" data-engagement-action="reply"><button class="x-engagement-button" aria-label="8 回复"><span class="x-engagement-pill"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg><span>8</span></span></button></div>
+            <div class="slot" data-engagement-action="like"><button class="x-engagement-button" aria-label="16 点赞"><span class="x-engagement-pill"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg><span>16</span></span></button></div>
             <div class="trailing"><button aria-label="书签">🔖</button></div>
           </div>
         </article>
@@ -208,6 +248,61 @@ async function check() {
     assert.equal(zhState.cssHidden, "1.5万");
     assert.equal(zhState.fiber, "7.2万");
 
+    // Verify subpixel alignment in both Classic 20px X bar and New Tailwind X bar.
+    const align = await evaluate(`(() => {
+      const box = sel => document.querySelector(sel).getBoundingClientRect();
+      const midY = r => r.y + r.height / 2;
+      const cBar = box('#classic-liked .classic-bar');
+      const cReply = box('#classic-liked [data-testid="reply"]');
+      const cGrok = box('#classic-liked .classic-grok');
+      const cPill = box('#classic-liked .xvr-views-pill');
+      const cPill2 = box('#classic-row2 .xvr-views-pill');
+      const cPillStyle = getComputedStyle(document.querySelector('#classic-liked .xvr-views-pill'));
+      const tReply = box('#group-aria .x-engagement-pill');
+      const tPill = box('#group-aria .xvr-views-pill');
+      const tPillStyle = getComputedStyle(document.querySelector('#group-aria .xvr-views-pill'));
+      return {
+        classicBarHeight: Math.round(cBar.height),
+        classicDyReply: Math.abs(midY(cPill) - midY(cReply)),
+        classicDyGrok: Math.abs(midY(cPill) - midY(cGrok)),
+        classicDxRows: Math.abs(cPill.x - cPill2.x),
+        classicPadLeft: cPillStyle.paddingLeft,
+        classicColor: cPillStyle.color,
+        classicFontSize: cPillStyle.fontSize,
+        tailwindDyReply: Math.abs(midY(tPill) - midY(tReply)),
+        tailwindPadLeft: tPillStyle.paddingLeft,
+        tailwindFontSize: tPillStyle.fontSize,
+      };
+    })()`);
+    assert.equal(align.classicBarHeight, 20, "Classic action bar must stay 20px tall");
+    assert.ok(align.classicDyReply <= 1, `Classic vertical misalignment vs reply: ${align.classicDyReply}`);
+    assert.ok(align.classicDyGrok <= 1, `Classic vertical misalignment vs Grok: ${align.classicDyGrok}`);
+    assert.ok(align.classicDxRows <= 0.5, `Classic 4th column misaligned across rows: ${align.classicDxRows}`);
+    assert.equal(align.classicPadLeft, "0px");
+    assert.equal(align.classicColor, "rgb(83, 100, 113)");
+    assert.equal(align.classicFontSize, "13px", "Must match counter text 13px, not button 15px");
+    assert.ok(align.tailwindDyReply <= 1, `Tailwind vertical misalignment vs reply: ${align.tailwindDyReply}`);
+    assert.equal(align.tailwindPadLeft, "10px");
+    assert.equal(align.tailwindFontSize, "13px", "Must match Tailwind counter text 13px");
+
+    // Verify self-healing position if React/X re-renders siblings after initial insert.
+    await evaluate(`(() => {
+      const bar = document.querySelector('#classic-liked .classic-bar');
+      const slot = bar.querySelector('.xvr-views-slot');
+      bar.append(slot);
+    })()`);
+    let reorderedOk = false;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      reorderedOk = await evaluate(`(() => {
+        const bar = document.querySelector('#classic-liked .classic-bar');
+        const slot = bar.querySelector('.xvr-views-slot');
+        return Boolean(slot?.previousElementSibling?.querySelector('[data-testid="unlike"]'));
+      })()`);
+      if (reorderedOk) break;
+      await delay(50);
+    }
+    assert.equal(reorderedOk, true, "Must restore views slot immediately after like slot on reorder");
+
     await send("Page.navigate", { url: enUrl });
     let enState;
     for (let attempt = 0; attempt < 40; attempt++) {
@@ -221,7 +316,7 @@ async function check() {
     assert.equal(enState.count, "185.4K");
     assert.equal(enState.title, "185,400 views");
 
-    console.log(JSON.stringify({ ok: true, extensionId: pkg.id, zhState, enState }));
+    console.log(JSON.stringify({ ok: true, extensionId: pkg.id, zhState, align, reorderedOk, enState }));
   } finally {
     await browser.close();
   }
