@@ -180,18 +180,102 @@
     return labels.length > 0 && labels.every(label => TRAILING_ACTION_PATTERN.test(label));
   }
 
+  function findReplySlot(actionBar) {
+    return [...actionBar.children].find(child =>
+      child.getAttribute("data-engagement-action") === "reply"
+      || Boolean(child.querySelector('[data-testid="reply"]')),
+    ) ?? null;
+  }
+
+  function findLikeSlot(actionBar) {
+    return [...actionBar.children].find(child =>
+      child.getAttribute("data-engagement-action") === "like"
+      || Boolean(child.querySelector('[data-testid="like"], [data-testid="unlike"]')),
+    ) ?? null;
+  }
+
+  function findRefCountElement(actionBar, slot) {
+    const candidates = [findReplySlot(actionBar), ...actionBar.children].filter(
+      (child, index, list) => child && child !== slot && !isTrailingSlot(child) && list.indexOf(child) === index,
+    );
+    for (const candidate of candidates) {
+      for (const span of candidate.querySelectorAll("span")) {
+        if (span.children.length > 0) continue;
+        const text = span.textContent?.trim() ?? "";
+        if (/^\d[\d.,KMB万萬亿億]*$/i.test(text)) return span;
+      }
+    }
+    return null;
+  }
+
+  function syncSlotStyle(actionBar, slot, pill, icon, likeSlot) {
+    const isTailwind = Boolean(actionBar.querySelector(".x-engagement-pill, .x-engagement-button"));
+    slot.classList.toggle("xvr-tailwind", isTailwind);
+    const refSlot = findReplySlot(actionBar)
+      ?? likeSlot
+      ?? [...actionBar.children].find(child => child !== slot && !isTrailingSlot(child));
+    if (!refSlot) return;
+
+    const refSlotStyle = getComputedStyle(refSlot);
+    slot.style.flexGrow = refSlotStyle.flexGrow;
+    slot.style.flexShrink = refSlotStyle.flexShrink;
+    slot.style.flexBasis = refSlotStyle.flexBasis;
+
+    const refControl = refSlot.querySelector(".x-engagement-pill") ?? refSlot.querySelector("button, a") ?? refSlot;
+    const refControlStyle = getComputedStyle(refControl);
+    const refSvg = refSlot.querySelector("svg");
+    const isRtl = getComputedStyle(actionBar).direction === "rtl";
+
+    let insetLeft = refControlStyle.paddingLeft;
+    if (refSvg) {
+      const slotRect = refSlot.getBoundingClientRect();
+      const svgRect = refSvg.getBoundingClientRect();
+      if (slotRect.width > 0 && svgRect.width > 0) {
+        const rawInset = isRtl ? slotRect.right - svgRect.right : svgRect.left - slotRect.left;
+        if (rawInset >= -0.5 && rawInset <= 16) {
+          insetLeft = `${Math.max(0, Math.round(rawInset * 2) / 2)}px`;
+        }
+      }
+      if (svgRect.width >= 14 && svgRect.width <= 22) {
+        icon.style.width = `${svgRect.width}px`;
+        icon.style.height = `${svgRect.width}px`;
+      }
+    }
+    if (isRtl) {
+      pill.style.paddingRight = insetLeft;
+      pill.style.paddingLeft = isTailwind ? refControlStyle.paddingLeft : "0px";
+    } else {
+      pill.style.paddingLeft = insetLeft;
+      pill.style.paddingRight = isTailwind ? refControlStyle.paddingRight : "0px";
+    }
+
+    const colorSource = refSvg ?? refControl;
+    pill.style.color = getComputedStyle(colorSource).color;
+
+    const refCount = findRefCountElement(actionBar, slot);
+    const fontSizePx = refCount ? Number.parseFloat(getComputedStyle(refCount).fontSize) : Number.NaN;
+    if (Number.isFinite(fontSizePx) && fontSizePx >= 11 && fontSizePx <= 16) {
+      pill.style.fontSize = `${fontSizePx}px`;
+    } else {
+      pill.style.removeProperty("font-size");
+    }
+  }
+
   function ensureViewsSlot(actionBar, existingSlot, views) {
     const slot = existingSlot ?? createViewsSlot();
     const pill = slot.querySelector(`.${PILL_CLASS}`);
+    const icon = slot.querySelector(".xvr-views-icon");
     const countNode = slot.querySelector(`.${COUNT_CLASS}`);
+    const likeSlot = findLikeSlot(actionBar);
     const key = String(views);
     if (slot.dataset.views !== key) {
       slot.dataset.views = key;
       countNode.textContent = formatViews(views);
       pill.title = formatTooltip(views);
     }
-    if (slot.parentElement !== actionBar) {
-      const likeSlot = [...actionBar.children].find(child => child.getAttribute("data-engagement-action") === "like");
+    const needsMove = slot.parentElement !== actionBar
+      || (likeSlot && slot.previousElementSibling !== likeSlot);
+    if (needsMove) {
       if (likeSlot) {
         likeSlot.after(slot);
       } else if (isTrailingSlot(actionBar.lastElementChild)) {
@@ -199,6 +283,11 @@
       } else {
         actionBar.append(slot);
       }
+    }
+    const themeKey = `${document.body?.style.backgroundColor ?? ""}|${document.documentElement.style.colorScheme ?? ""}|${likeSlot ? 1 : 0}`;
+    if (needsMove || slot.dataset.styleKey !== themeKey) {
+      syncSlotStyle(actionBar, slot, pill, icon, likeSlot);
+      slot.dataset.styleKey = themeKey;
     }
   }
 

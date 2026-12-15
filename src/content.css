@@ -2,8 +2,8 @@
   display: flex;
   align-items: center;
   flex: 1 1 0%;
-  min-width: max-content;
-  height: 36px;
+  min-width: 0;
+  height: 20px;
   overflow: visible;
 }
 
@@ -12,18 +12,29 @@
   align-items: center;
   flex: none;
   gap: 4px;
-  height: 36px;
-  padding-inline: 10px;
+  height: 20px;
+  padding: 0;
   color: rgb(113, 118, 123);
-  font: 400 13px/16px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: 400 13px/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   user-select: none;
 }
 
+.xvr-views-slot.xvr-tailwind .xvr-views-pill {
+  padding-inline: 10px;
+}
+
 .xvr-views-icon {
+  display: block;
   width: 18.75px;
   height: 18.75px;
   flex: none;
   fill: currentColor;
+}
+
+.xvr-views-count {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
 }
