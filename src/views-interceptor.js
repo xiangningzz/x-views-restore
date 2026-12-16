@@ -73,7 +73,12 @@
       const id = typeof value.rest_id === "string" && /^\d{1,22}$/.test(value.rest_id) ? value.rest_id
         : typeof value.id_str === "string" && /^\d{15,22}$/.test(value.id_str) ? value.id_str : null;
       if (id) {
-        const count = readViewCount(value);
+        let count = readViewCount(value);
+        if (count === null) {
+          const rtResult = value.legacy?.retweeted_status_result?.result;
+          const rtTweet = rtResult?.tweet ?? rtResult;
+          if (rtTweet && typeof rtTweet === "object") count = readViewCount(rtTweet);
+        }
         if (count !== null) {
           const previous = views.get(id);
           if (previous === undefined || count > previous) views.set(id, count);
@@ -185,28 +190,44 @@
     if (wanted.size) {
       for (const article of document.querySelectorAll("article")) {
         if (article.parentElement?.closest("article")) continue;
+        const hasOwnBar = [...article.querySelectorAll('[data-engagement-action="reply"], [role="group"], [data-testid="reply"], a[href*="/analytics"]')]
+          .some(el => el.closest("article") === article);
+        const directInner = hasOwnBar ? null : article.querySelector(":scope > article");
+        const nestedInner = hasOwnBar || directInner ? null : [...article.querySelectorAll("article")].find(
+          child => child.parentElement?.closest("article") === article
+            && Boolean(child.querySelector('[data-engagement-action="reply"], [role="group"], [data-testid="reply"]')),
+        );
+        const targets = directInner ? [directInner, article] : nestedInner ? [nestedInner, article] : [article];
         let id = null;
-        const overlay = article.previousElementSibling?.getAttribute?.("href") ?? "";
-        const overlayMatch = /^\/[\w]+\/status\/(\d{15,22})\/?(?:[?#]|$)/.exec(overlay);
-        if (overlayMatch && wanted.has(overlayMatch[1])) {
-          id = overlayMatch[1];
-        } else {
-          for (const link of article.querySelectorAll('a[href*="/status/"]:not([aria-hidden="true"])')) {
-            if (link.closest("article") !== article) continue;
+        for (const target of targets) {
+          const overlay = target.previousElementSibling?.getAttribute?.("href") ?? "";
+          const overlayMatch = /^\/[\w]+\/status\/(\d{15,22})\/?(?:[?#]|$)/.exec(overlay);
+          if (overlayMatch && wanted.has(overlayMatch[1])) {
+            id = overlayMatch[1];
+            break;
+          }
+          for (const link of target.querySelectorAll('a[href*="/status/"]:not([aria-hidden="true"])')) {
+            if (link.closest("article") !== target) continue;
             const match = /^\/[\w]+\/status\/(\d{15,22})\/?(?:[?#]|$)/.exec(link.getAttribute("href") ?? "");
             if (match && wanted.has(match[1])) { id = match[1]; break; }
           }
+          if (id) break;
         }
         if (!id) continue;
-        const fiberKey = Object.keys(article).find(key => key.startsWith("__reactFiber$") || key.startsWith("__reactInternalInstance$"));
-        let fiber = fiberKey ? article[fiberKey] : null;
-        for (let depth = 0; depth < 24 && fiber; depth++, fiber = fiber.return) {
-          const count = findFiberViewCount(fiber.memoizedProps, id) ?? findFiberViewCount(fiber.memoizedState, id);
-          if (count !== null) {
-            found.push([id, count]);
-            wanted.delete(id);
-            break;
+        let matched = false;
+        for (const target of targets) {
+          const fiberKey = Object.keys(target).find(key => key.startsWith("__reactFiber$") || key.startsWith("__reactInternalInstance$"));
+          let fiber = fiberKey ? target[fiberKey] : null;
+          for (let depth = 0; depth < 24 && fiber; depth++, fiber = fiber.return) {
+            const count = findFiberViewCount(fiber.memoizedProps, id) ?? findFiberViewCount(fiber.memoizedState, id);
+            if (count !== null) {
+              found.push([id, count]);
+              wanted.delete(id);
+              matched = true;
+              break;
+            }
           }
+          if (matched) break;
         }
         if (!wanted.size) break;
       }

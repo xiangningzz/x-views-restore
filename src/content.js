@@ -122,7 +122,22 @@
     const replyAction = ownElements(post, '[data-engagement-action="reply"]').at(-1);
     if (replyAction?.parentElement) return replyAction.parentElement;
     const groups = ownElements(post, '[role="group"]');
-    return groups.at(-1) ?? null;
+    if (groups.length) return groups.at(-1);
+    const replyBtn = ownElements(post, '[data-testid="reply"]').at(-1);
+    const classicBar = replyBtn?.parentElement?.parentElement;
+    if (classicBar?.querySelector('[data-testid="like"], [data-testid="unlike"], [data-testid="retweet"]')) {
+      return classicBar;
+    }
+    return null;
+  }
+
+  function resolvePostBody(post) {
+    if (findActionBar(post) || ownElements(post, 'a[href*="/analytics"]').length) return post;
+    const direct = post.querySelector(":scope > article");
+    if (direct) return direct;
+    return [...post.querySelectorAll("article")].find(
+      child => child.parentElement?.closest("article") === post && findActionBar(child),
+    ) ?? post;
   }
 
   function findNativeViewsControl(post, id, actionBar) {
@@ -314,9 +329,11 @@
 
     for (const post of document.querySelectorAll("article")) {
       if (post.parentElement?.closest("article")) continue;
-      const body = post.querySelector(":scope > article") ?? post;
-      const existingSlot = ownElements(body, `.${SLOT_CLASS}`)[0] ?? null;
-      const id = resolvePostId(post);
+      const body = resolvePostBody(post);
+      const existingSlot = ownElements(body, `.${SLOT_CLASS}`)[0]
+        ?? (body !== post ? ownElements(post, `.${SLOT_CLASS}`)[0] : null)
+        ?? null;
+      const id = resolvePostId(body) ?? (body !== post ? resolvePostId(post) : null);
       const actionBar = findActionBar(body);
       if (!id || !actionBar) {
         existingSlot?.remove();
