@@ -119,6 +119,8 @@
   }
 
   function findActionBar(post) {
+    const replyAction = ownElements(post, '[data-engagement-action="reply"]').at(-1);
+    if (replyAction?.parentElement) return replyAction.parentElement;
     const groups = ownElements(post, '[role="group"]');
     return groups.at(-1) ?? null;
   }
@@ -312,16 +314,17 @@
 
     for (const post of document.querySelectorAll("article")) {
       if (post.parentElement?.closest("article")) continue;
-      const existingSlot = ownElements(post, `.${SLOT_CLASS}`)[0] ?? null;
+      const body = post.querySelector(":scope > article") ?? post;
+      const existingSlot = ownElements(body, `.${SLOT_CLASS}`)[0] ?? null;
       const id = resolvePostId(post);
-      const actionBar = findActionBar(post);
+      const actionBar = findActionBar(body);
       if (!id || !actionBar) {
         existingSlot?.remove();
         continue;
       }
       // Avoid duplicating if X (or another view-restoring extension) already renders visible views.
-      const nativeControl = findNativeViewsControl(post, id, actionBar);
-      if (nativeControl?.visible || (detailPage && hasDetailInlineViews(post, id))) {
+      const nativeControl = findNativeViewsControl(body, id, actionBar);
+      if (nativeControl?.visible || (detailPage && hasDetailInlineViews(body, id))) {
         existingSlot?.remove();
         continue;
       }
