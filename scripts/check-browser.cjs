@@ -71,6 +71,12 @@ async function check() {
     const idCssHidden = "2132725026411642994";
     const idFiber = "2132725026411642995";
     const idEn = "2132725026411642996";
+    const idRepostWrapper = "2132725026411642997";
+    const idRepostOrig = "2132725026411642998";
+    const idRepostFiber = "2132725026411642999";
+    const idZeroEng = "2132725026411643000";
+    const idOuterQuote = "2132725026411643001";
+    const idInnerQuote = "2132725026411643002";
 
     const zhHtml = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><style>
       body { margin: 0; font: 14px system-ui; background: #fff; }
@@ -171,9 +177,66 @@ async function check() {
           </div>
         </article>
       </div>
+      <div id="repost-nested" class="card" role="link">
+        <a aria-hidden="true" href="" tabindex="-1"></a>
+        <article>
+          <div>Alice 已转帖</div>
+          <article>
+            <div><a href="/origauthor/status/${idRepostOrig}">6小时</a></div>
+            <div role="group" class="bar" aria-label="20 回复、100 点赞">
+              <div class="slot" data-engagement-action="reply"><button class="x-engagement-button" aria-label="20 回复"><span class="x-engagement-pill"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg><span>20</span></span></button></div>
+              <div class="slot" data-engagement-action="like"><button class="x-engagement-button" aria-label="100 点赞"><span class="x-engagement-pill"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg><span>100</span></span></button></div>
+              <div class="trailing"><button aria-label="书签">🔖</button></div>
+            </div>
+          </article>
+        </article>
+      </div>
+      <div id="repost-fiber" class="card" role="link">
+        <article>
+          <div>Bob 已转帖</div>
+          <article>
+            <div><a href="/fiberorig/status/${idRepostFiber}">7小时</a></div>
+            <div class="bar">
+              <div class="slot" data-engagement-action="reply"><button class="x-engagement-button" aria-label="回复"><span class="x-engagement-pill"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></span></button></div>
+              <div class="slot" data-engagement-action="like"><button class="x-engagement-button" aria-label="点赞"><span class="x-engagement-pill"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></span></button></div>
+              <div class="trailing"><button aria-label="书签">🔖</button></div>
+            </div>
+          </article>
+        </article>
+      </div>
+      <div id="zero-engagement" class="card" role="link">
+        <a aria-hidden="true" href="/newpost/status/${idZeroEng}" tabindex="-1"></a>
+        <article>
+          <div><a href="/newpost/status/${idZeroEng}">1分钟</a></div>
+          <div class="bar">
+            <div class="slot" data-engagement-action="reply"><button class="x-engagement-button" aria-label="回复"><span class="x-engagement-pill"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></span></button></div>
+            <div class="slot" data-engagement-action="like"><button class="x-engagement-button" aria-label="点赞"><span class="x-engagement-pill"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></span></button></div>
+            <div class="trailing"><button aria-label="书签">🔖</button></div>
+          </div>
+        </article>
+      </div>
+      <div id="with-quote" class="card" role="link">
+        <a aria-hidden="true" href="/quoter/status/${idOuterQuote}" tabindex="-1"></a>
+        <article>
+          <div><a href="/quoter/status/${idOuterQuote}">2小时</a></div>
+          <article class="quote-box">
+            <div><a href="/quoted/status/${idInnerQuote}">5小时</a></div>
+            <p>Quoted text</p>
+          </article>
+          <div role="group" class="bar" aria-label="3 回复、9 点赞">
+            <div class="slot" data-engagement-action="reply"><button class="x-engagement-button" aria-label="3 回复"><span class="x-engagement-pill"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg><span>3</span></span></button></div>
+            <div class="slot" data-engagement-action="like"><button class="x-engagement-button" aria-label="9 点赞"><span class="x-engagement-pill"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg><span>9</span></span></button></div>
+            <div class="trailing"><button aria-label="书签">🔖</button></div>
+          </div>
+        </article>
+      </div>
       <script>
         document.querySelector('#fiber-card article').__reactFiber$mock = {
           memoizedProps: { tweet: { rest_id: '${idFiber}', views: { count: '72154' } } },
+          return: null,
+        };
+        document.querySelector('#repost-fiber article > article').__reactFiber$mock = {
+          memoizedProps: { tweet: { rest_id: '${idRepostFiber}', views: { count: '19300' } } },
           return: null,
         };
         fetch(${JSON.stringify(homeApiPath)});
@@ -210,6 +273,19 @@ async function check() {
             home: {
               entries: [
                 { __typename: "Tweet", rest_id: idGraphql, views: { count: "342100" } },
+                {
+                  __typename: "Tweet",
+                  rest_id: idRepostWrapper,
+                  views: { state: "Enabled" },
+                  legacy: {
+                    retweeted_status_result: {
+                      result: { __typename: "Tweet", rest_id: idRepostOrig, views: { count: "85420" } },
+                    },
+                  },
+                },
+                { __typename: "Tweet", rest_id: idZeroEng, views: { count: "428" } },
+                { __typename: "Tweet", rest_id: idOuterQuote, views: { count: "51200" } },
+                { __typename: "Tweet", rest_id: idInnerQuote, views: { count: "999999" } },
               ],
             },
           },
@@ -237,8 +313,14 @@ async function check() {
         graphql: document.querySelector('#graphql-card .xvr-views-count')?.textContent ?? null,
         cssHidden: document.querySelector('#css-hidden .xvr-views-count')?.textContent ?? null,
         fiber: document.querySelector('#fiber-card .xvr-views-count')?.textContent ?? null,
+        repostNested: document.querySelector('#repost-nested .xvr-views-count')?.textContent ?? null,
+        repostFiber: document.querySelector('#repost-fiber .xvr-views-count')?.textContent ?? null,
+        zeroEngagement: document.querySelector('#zero-engagement .xvr-views-count')?.textContent ?? null,
+        outerQuote: document.querySelector('#with-quote .xvr-views-count')?.textContent ?? null,
+        innerQuoteSlots: document.querySelectorAll('#with-quote .quote-box .xvr-views-slot').length,
       }))()`);
-      if (zhState.groupAria && zhState.graphql && zhState.cssHidden && zhState.fiber) break;
+      if (zhState.groupAria && zhState.graphql && zhState.cssHidden && zhState.fiber
+        && zhState.repostNested && zhState.repostFiber && zhState.zeroEngagement && zhState.outerQuote) break;
       await delay(100);
     }
     assert.equal(zhState.nativeBtnInjected, 0, "Must not duplicate visible native views button");
@@ -247,6 +329,11 @@ async function check() {
     assert.equal(zhState.graphql, "34.2万");
     assert.equal(zhState.cssHidden, "1.5万");
     assert.equal(zhState.fiber, "7.2万");
+    assert.equal(zhState.repostNested, "8.5万", "Must show views on nested-article repost card");
+    assert.equal(zhState.repostFiber, "1.9万", "Must show views on zero-engagement repost via inner article fiber");
+    assert.equal(zhState.zeroEngagement, "428", "Must show views on zero-engagement post without role=group");
+    assert.equal(zhState.outerQuote, "5.1万", "Must show outer post views when post contains a quote");
+    assert.equal(zhState.innerQuoteSlots, 0, "Must never inject views slot into nested quoted tweet");
 
     // Verify subpixel alignment in both Classic 20px X bar and New Tailwind X bar.
     const align = await evaluate(`(() => {
