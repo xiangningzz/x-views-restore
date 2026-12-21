@@ -27,7 +27,13 @@
   const pageViews = new Map();
   const hoverMetrics = new Map();
   const probedAt = new Map();
+  const blockedVelocityWidth = new WeakMap();
   const obsStore = createObservationStore("xvr_velocity_obs_v1", 300);
+  const MIN_VELOCITY_ARTICLE_WIDTH = 450;
+  const MIN_BAR_FALLBACK_ARTICLE_WIDTH = 480;
+  const MIN_BAR_FALLBACK_WIDTH = 420;
+  const MIN_HEADER_AUTHOR_WIDTH = 160;
+  const EST_VELOCITY_PILL_WIDTH = 86;
   const SETTINGS_KEY = "xvrSettings";
   let settings = { showViews: true, showVelocity: true };
   let settingsReady = !globalThis.chrome?.storage?.local;
@@ -517,31 +523,61 @@
     });
   }
 
-  function isHorizontalFlex(element) {
+  function isHorizontalNoWrapFlex(element) {
     if (!element) return false;
     const style = getComputedStyle(element);
-    return style.display.includes("flex") && !style.flexDirection.startsWith("column");
+    return style.display.includes("flex")
+      && !style.flexDirection.startsWith("column")
+      && style.flexWrap === "nowrap";
   }
 
-  function findVelocitySlot(body, actionBar) {
+  function findAuthorArea(body, actionBar, caret) {
+    return ownElements(body, '[data-testid="User-Name"], .x-middot-group')[0]
+      ?? ownElements(body, 'a[href^="/"]').find(link => !actionBar?.contains(link) && !caret?.contains(link))
+      ?? null;
+  }
+
+  function hasHeaderSpace(headerRow, authorArea, existingBadge) {
+    if (!headerRow || !authorArea) return true;
+    const rowStyle = getComputedStyle(headerRow);
+    if (!rowStyle.display.includes("flex") || rowStyle.flexDirection.startsWith("column")) return false;
+    const rowRect = headerRow.getBoundingClientRect();
+    if (rowRect.width <= 0) return true;
+    let authorChild = authorArea;
+    while (authorChild.parentElement && authorChild.parentElement !== headerRow) {
+      authorChild = authorChild.parentElement;
+    }
+    const existingRect = existingBadge && headerRow.contains(existingBadge)
+      ? existingBadge.getBoundingClientRect() : null;
+    const existingExtra = existingRect && existingRect.width > 0 ? existingRect.width + 6 : 0;
+    let nonAuthorWidth = 0;
+    for (const child of headerRow.children) {
+      if (child === authorChild || child === existingBadge) continue;
+      const w = child.getBoundingClientRect().width;
+      if (w > 0) nonAuthorWidth += w;
+    }
+    nonAuthorWidth = Math.max(0, nonAuthorWidth - existingExtra);
+    return rowRect.width - nonAuthorWidth - EST_VELOCITY_PILL_WIDTH >= MIN_HEADER_AUTHOR_WIDTH;
+  }
+
+  function findVelocitySlot(body, actionBar, existingBadge) {
+    const bodyRect = body.getBoundingClientRect();
+    if (bodyRect.width > 0 && bodyRect.width < MIN_VELOCITY_ARTICLE_WIDTH) return null;
     const caret = findMenuButton(body, actionBar);
     if (caret) {
-      const authorArea = ownElements(body, '[data-testid="User-Name"], .x-middot-group')[0]
-        ?? ownElements(body, 'a[href^="/"]').find(link => !actionBar?.contains(link) && !caret.contains(link))
-        ?? null;
+      const authorArea = findAuthorArea(body, actionBar, caret);
       let rowFallback = null;
       let node = caret.parentElement;
       while (node && node !== body) {
         const kids = visibleChildren(node);
         const containsAuthor = Boolean(authorArea && (node === authorArea || node.contains(authorArea)));
-        if (!containsAuthor && kids.length >= 2 && isHorizontalFlex(node)) {
-          return { parent: node, before: kids[0] ?? null, place: "top" };
-        }
         if (containsAuthor) {
-          if (rowFallback && isHorizontalFlex(rowFallback)) {
+          if (!hasHeaderSpace(node, authorArea, existingBadge)) return null;
+          if (rowFallback && isHorizontalNoWrapFlex(rowFallback)) {
             const firstVisible = visibleChildren(rowFallback)[0] ?? rowFallback.firstElementChild;
-            return { parent: rowFallback, before: firstVisible, place: "top" };
+            return { parent: rowFallback, before: firstVisible, place: "top", authorArea, headerRow: node };
           }
+          if (!isHorizontalNoWrapFlex(node)) return null;
           // Author info and right-side buttons are direct siblings in the same row:
           // anchor right before the trailing button run leading up to caret.
           let caretChild = caret;
@@ -559,24 +595,43 @@
               break;
             }
           }
-          return { parent: node, before: anchor, place: "top" };
+          return { parent: node, before: anchor, place: "top", authorArea, headerRow: node };
         }
-        if (isHorizontalFlex(node)) rowFallback = node;
+        if (kids.length >= 2 && isHorizontalNoWrapFlex(node)) {
+          // Verify the ancestor header row that pairs this button group with authorArea has room.
+          let headerRow = node.parentElement;
+          while (headerRow && headerRow !== body && authorArea && !headerRow.contains(authorArea)) {
+            headerRow = headerRow.parentElement;
+          }
+          if (authorArea && headerRow && headerRow !== body && !hasHeaderSpace(headerRow, authorArea, existingBadge)) {
+            return null;
+          }
+          return { parent: node, before: kids[0] ?? null, place: "top", authorArea, headerRow };
+        }
+        if (isHorizontalNoWrapFlex(node)) rowFallback = node;
         node = node.parentElement;
       }
-      if (caret.parentElement) {
-        return { parent: caret.parentElement, before: caret, place: "top" };
-      }
+      return null;
     }
     if (actionBar) {
+      const barRect = actionBar.getBoundingClientRect();
+      if ((bodyRect.width > 0 && bodyRect.width < MIN_BAR_FALLBACK_ARTICLE_WIDTH)
+        || (barRect.width > 0 && barRect.width < MIN_BAR_FALLBACK_WIDTH)) {
+        return null;
+      }
       const trailing = [...actionBar.children].find(child => isTrailingSlot(child)) ?? null;
-      return { parent: actionBar, before: trailing, place: "bar" };
+      return { parent: actionBar, before: trailing, place: "bar", authorArea: null, headerRow: null };
     }
     return null;
   }
 
   function ensureVelocityBadge(body, actionBar, existingBadge, id, vel) {
-    const slot = findVelocitySlot(body, actionBar);
+    const bodyWidth = Math.round(body.getBoundingClientRect().width);
+    if (bodyWidth > 0 && blockedVelocityWidth.get(body) === bodyWidth) {
+      existingBadge?.remove();
+      return;
+    }
+    const slot = findVelocitySlot(body, actionBar, existingBadge);
     if (!slot) {
       existingBadge?.remove();
       return;
@@ -602,11 +657,30 @@
 
     const alreadyPlaced = badge.parentElement === slot.parent
       && (slot.before ? badge.nextSibling === slot.before : badge.nextSibling === null);
+    const beforeAuthorRect = !alreadyPlaced && slot.place === "top" && slot.authorArea
+      ? slot.authorArea.getBoundingClientRect() : null;
     if (!alreadyPlaced) {
       if (slot.before && slot.before.parentNode === slot.parent) {
         slot.parent.insertBefore(badge, slot.before);
       } else {
         slot.parent.append(badge);
+      }
+    }
+
+    // Post-insert sanity guard: never allow the velocity pill to crush @handle or wrap the header.
+    if (slot.place === "top" && slot.authorArea) {
+      const aRect = slot.authorArea.getBoundingClientRect();
+      const bRect = badge.getBoundingClientRect();
+      const wrappedExtraLine = beforeAuthorRect && aRect.height > beforeAuthorRect.height + 10;
+      const pushedDown = beforeAuthorRect && aRect.top - beforeAuthorRect.top > 12;
+      const crushedWidth = beforeAuthorRect && beforeAuthorRect.width >= 110 && aRect.width < 95;
+      const verticalJump = aRect.height > 0 && bRect.height > 0
+        && Math.abs((bRect.top + bRect.height / 2) - (aRect.top + aRect.height / 2)) > 26;
+      if (wrappedExtraLine || pushedDown || crushedWidth || verticalJump) {
+        badge.remove();
+        if (bodyWidth > 0) blockedVelocityWidth.set(body, bodyWidth);
+      } else if (bodyWidth > 0) {
+        blockedVelocityWidth.delete(body);
       }
     }
   }
@@ -767,6 +841,7 @@
 
     for (const post of document.querySelectorAll("article")) {
       if (post.parentElement?.closest("article")) continue;
+      if (post.closest('[data-slot="embedded-tweet-frame"], [data-testid="twitterArticleReadView"]')) continue;
       const body = resolvePostBody(post);
       const existingSlot = ownElements(body, `.${SLOT_CLASS}`)[0]
         ?? (body !== post ? ownElements(post, `.${SLOT_CLASS}`)[0] : null)
@@ -774,9 +849,11 @@
       const existingVelocity = ownElements(body, `.${VELOCITY_CLASS}`)[0]
         ?? (body !== post ? ownElements(post, `.${VELOCITY_CLASS}`)[0] : null)
         ?? null;
+      const dialog = post.closest('[role="dialog"], [aria-modal="true"]');
+      const isComposeDialog = Boolean(dialog?.querySelector('[data-testid^="tweetTextarea"], [role="textbox"]'));
       const id = resolvePostId(body) ?? (body !== post ? resolvePostId(post) : null);
       const actionBar = findActionBar(body);
-      if (!id) {
+      if (!id || isComposeDialog) {
         existingSlot?.remove();
         existingVelocity?.remove();
         continue;
@@ -833,7 +910,7 @@
         }
       }
 
-      if (vel?.show) {
+      if (vel?.show && !dialog) {
         ensureVelocityBadge(body, actionBar, existingVelocity, id, vel);
       } else {
         existingVelocity?.remove();
@@ -888,6 +965,7 @@
   }
 
   window.addEventListener("popstate", schedule);
+  window.addEventListener("resize", schedule, { passive: true });
   globalThis.navigation?.addEventListener?.("currententrychange", schedule);
   new MutationObserver(mutations => {
     const onlyOwnHovercard = mutations.every(
