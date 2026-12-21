@@ -1,7 +1,61 @@
 /* Headless Chrome verification for X Views Restore (no external network requests). */
 const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
+const { runInNewContext } = require("node:vm");
+
+function checkVelocityMath() {
+  const src = readFileSync(path.join(__dirname, "../src/velocity.js"), "utf8");
+  const sandbox = {};
+  runInNewContext(src, sandbox);
+  const { snowflakeTimestamp, projectedViews24h, computeVelocity, formatVelocity } = sandbox.XViewsVelocity;
+  const now = Date.parse("2026-12-21T07:00:00Z");
+  const makeSnowflake = (ms, seq = 1n) => String(((BigInt(ms) - 1288834974657n) << 22n) | seq);
+  assert.equal(snowflakeTimestamp(makeSnowflake(now - 7_200_000, 3n)), now - 7_200_000);
+
+  // Single-point 8h half-life decay model + 24h forecast.
+  const v2h = computeVelocity({ createdAt: now - 2 * 3_600_000, views: 20_000, now });
+  assert.ok(v2h && v2h.source === "estimated" && v2h.show);
+  assert.equal(v2h.level, "hot");
+  assert.ok(v2h.rate > 8_000 && v2h.rate < 10_000, `Unexpected 2h rate: ${v2h.rate}`);
+  assert.ok(v2h.projected24h > 100_000 && v2h.projected24h < 120_000, `Unexpected 24h forecast: ${v2h.projected24h}`);
+  assert.equal(v2h.within24h, true);
+
+  // Age > 48h returns null; age >= 24h projected equals actual.
+  assert.equal(computeVelocity({ createdAt: now - 49 * 3_600_000, views: 500_000, now }), null);
+  assert.equal(projectedViews24h(80_000, 30), 80_000);
+
+  // Multi-point differential: cooling trusts measured directly; accelerating shrinks in log space.
+  const cooling = computeVelocity({
+    createdAt: now - 3 * 3_600_000,
+    views: 20_500,
+    now,
+    previous: { views: 20_000, at: now - 30 * 60_000 },
+  });
+  assert.equal(cooling.source, "measured");
+  assert.equal(cooling.trend, "cooling");
+  assert.equal(Math.round(cooling.rate), 1_000);
+
+  const accel = computeVelocity({
+    createdAt: now - 4 * 3_600_000,
+    views: 30_000,
+    now,
+    previous: { views: 10_000, at: now - 30 * 60_000 },
+    likes: 400,
+    replies: 80,
+  });
+  assert.equal(accel.source, "measured");
+  assert.equal(accel.trend, "accelerating");
+  assert.ok(accel.rate > accel.priorRate && accel.rate < 40_000, `Expected log-shrunk rate, got ${accel.rate}`);
+  assert.equal(accel.level, "rocket");
+
+  assert.equal(formatVelocity(198), "198/h");
+  assert.equal(formatVelocity(5_320), "5.3K/h");
+  assert.equal(formatVelocity(18_640), "18.6K/h");
+  assert.equal(formatVelocity(125_400), "125K/h");
+  assert.equal(formatVelocity(1_240_000), "1.2M/h");
+}
 
 function loadPlaywright() {
   const candidates = [
@@ -16,6 +70,7 @@ function loadPlaywright() {
 }
 
 async function check() {
+  checkVelocityMath();
   const { chromium } = loadPlaywright();
   const desktop = process.env.ProgramFiles || "C:/Program Files";
   const browser = await chromium.launch({
@@ -65,6 +120,12 @@ async function check() {
     const homeApiPath = "/i/api/graphql/fixture/HomeTimeline";
     const enUrl = "https://x.com/exampleuser";
 
+    const makeSnowflake = (ms, seq = 1n) => String(((BigInt(ms) - 1288834974657n) << 22n) | seq);
+    const nowMs = Date.now();
+    const idVelNormal = makeSnowflake(nowMs - 2 * 3_600_000, 11n);
+    const idVelHot = makeSnowflake(nowMs - 3 * 3_600_000, 12n);
+    const idVelRocket = makeSnowflake(nowMs - Math.round(1.5 * 3_600_000), 13n);
+    const idVelOld = makeSnowflake(nowMs - 50 * 3_600_000, 14n);
     const idNativeBtn = "2132725026411642991";
     const idGroupAria = "2132725026411642992";
     const idGraphql = "2132725026411642993";
@@ -98,7 +159,66 @@ async function check() {
       .x-engagement-pill span { font-size: 13px; line-height: 16px; }
       .hidden { display: none; }
       .trailing { flex: none; display: flex; }
+      .hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+      .hdr-right { display: flex; align-items: center; gap: 4px; }
     </style></head><body>
+      <div id="vel-normal" class="card" role="link">
+        <a aria-hidden="true" href="/small/status/${idVelNormal}" tabindex="-1"></a>
+        <article>
+          <div class="hdr">
+            <div data-testid="User-Name"><a href="/small">Small</a><a href="/small/status/${idVelNormal}">2h</a></div>
+            <div class="hdr-right"><button data-testid="caret" aria-label="更多">…</button></div>
+          </div>
+          <div role="group" class="bar" aria-label="2 回复、5 点赞、800 次观看">
+            <div class="slot" data-engagement-action="reply"><button class="x-engagement-button" aria-label="2 回复"><span class="x-engagement-pill">2</span></button></div>
+            <div class="slot" data-engagement-action="like"><button class="x-engagement-button" aria-label="5 点赞"><span class="x-engagement-pill">5</span></button></div>
+            <div class="trailing"><button aria-label="书签">🔖</button></div>
+          </div>
+        </article>
+      </div>
+      <div id="vel-hot" class="card" role="link">
+        <a aria-hidden="true" href="/heater/status/${idVelHot}" tabindex="-1"></a>
+        <article>
+          <div class="hdr">
+            <div data-testid="User-Name"><a href="/heater">Heater</a><a href="/heater/status/${idVelHot}">3h</a></div>
+            <div class="hdr-right"><button aria-label="Grok">Ø</button><button data-testid="caret" aria-label="更多">…</button></div>
+          </div>
+          <div role="group" class="classic-bar" aria-label="25 回复、180 点赞、22000 次观看">
+            <div class="classic-slot"><button class="classic-btn" data-testid="reply" aria-label="25 回复"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg><span>25</span></button></div>
+            <div class="classic-slot"><button class="classic-btn" data-testid="like" aria-label="180 点赞"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg><span>180</span></button></div>
+            <div class="classic-trailing"><button class="classic-btn" aria-label="书签">🔖</button></div>
+          </div>
+        </article>
+      </div>
+      <div id="vel-rocket" class="card" role="link">
+        <a aria-hidden="true" href="/viral/status/${idVelRocket}" tabindex="-1"></a>
+        <article>
+          <div class="hdr">
+            <div class="x-middot-group"><a href="/viral">Viral</a><a href="/viral/status/${idVelRocket}">1小时</a></div>
+            <div class="hdr-right"><button aria-label="推广">推广</button><button data-slot="xds-menu-trigger" aria-label="更多">…</button></div>
+          </div>
+          <div role="group" class="bar" aria-label="120 回复、900 点赞、45000 次观看">
+            <div class="slot" data-engagement-action="reply"><button class="x-engagement-button" aria-label="120 回复"><span class="x-engagement-pill">120</span></button></div>
+            <div class="slot" data-engagement-action="like"><button class="x-engagement-button" aria-label="900 点赞"><span class="x-engagement-pill">900</span></button></div>
+            <div class="slot"><button class="x-engagement-button" aria-label="45000 次观看. 查看帖子分析"><span class="x-engagement-pill">4.5万</span></button></div>
+            <div class="trailing"><button aria-label="书签">🔖</button></div>
+          </div>
+        </article>
+      </div>
+      <div id="vel-old" class="card" role="link">
+        <a aria-hidden="true" href="/archive/status/${idVelOld}" tabindex="-1"></a>
+        <article>
+          <div class="hdr">
+            <div data-testid="User-Name"><a href="/archive">Archive</a><a href="/archive/status/${idVelOld}">2d</a></div>
+            <div class="hdr-right"><button data-testid="caret" aria-label="更多">…</button></div>
+          </div>
+          <div role="group" class="bar" aria-label="500 回复、5000 点赞、500000 次观看">
+            <div class="slot" data-engagement-action="reply"><button class="x-engagement-button" aria-label="500 回复"><span class="x-engagement-pill">500</span></button></div>
+            <div class="slot" data-engagement-action="like"><button class="x-engagement-button" aria-label="5000 点赞"><span class="x-engagement-pill">5000</span></button></div>
+            <div class="trailing"><button aria-label="书签">🔖</button></div>
+          </div>
+        </article>
+      </div>
       <div id="classic-liked" class="card" role="link">
         <a aria-hidden="true" href="/aurora/status/2132725026411642990" tabindex="-1"></a>
         <article>
@@ -318,9 +438,20 @@ async function check() {
         zeroEngagement: document.querySelector('#zero-engagement .xvr-views-count')?.textContent ?? null,
         outerQuote: document.querySelector('#with-quote .xvr-views-count')?.textContent ?? null,
         innerQuoteSlots: document.querySelectorAll('#with-quote .quote-box .xvr-views-slot').length,
+        velNormal: document.querySelector('#vel-normal .xvr-velocity')?.textContent ?? null,
+        velNormalLevel: document.querySelector('#vel-normal .xvr-velocity')?.dataset.level ?? null,
+        velHot: document.querySelector('#vel-hot .xvr-velocity')?.textContent ?? null,
+        velHotLevel: document.querySelector('#vel-hot .xvr-velocity')?.dataset.level ?? null,
+        velHotPlace: document.querySelector('#vel-hot .xvr-velocity')?.dataset.place ?? null,
+        velHotBeforeGrok: document.querySelector('#vel-hot .xvr-velocity')?.nextElementSibling?.getAttribute('aria-label') ?? null,
+        velRocket: document.querySelector('#vel-rocket .xvr-velocity')?.textContent ?? null,
+        velRocketLevel: document.querySelector('#vel-rocket .xvr-velocity')?.dataset.level ?? null,
+        velRocketViewsDuplicated: document.querySelectorAll('#vel-rocket .xvr-views-slot').length,
+        velOldCount: document.querySelectorAll('#vel-old .xvr-velocity').length,
       }))()`);
       if (zhState.groupAria && zhState.graphql && zhState.cssHidden && zhState.fiber
-        && zhState.repostNested && zhState.repostFiber && zhState.zeroEngagement && zhState.outerQuote) break;
+        && zhState.repostNested && zhState.repostFiber && zhState.zeroEngagement && zhState.outerQuote
+        && zhState.velNormal && zhState.velHot && zhState.velRocket) break;
       await delay(100);
     }
     assert.equal(zhState.nativeBtnInjected, 0, "Must not duplicate visible native views button");
@@ -334,6 +465,36 @@ async function check() {
     assert.equal(zhState.zeroEngagement, "428", "Must show views on zero-engagement post without role=group");
     assert.equal(zhState.outerQuote, "5.1万", "Must show outer post views when post contains a quote");
     assert.equal(zhState.innerQuoteSlots, 0, "Must never inject views slot into nested quoted tweet");
+    assert.match(zhState.velNormal, /^\d+\/h$/);
+    assert.equal(zhState.velNormalLevel, "none");
+    assert.match(zhState.velHot, /^\d+(?:\.\d)?K\/h$/);
+    assert.equal(zhState.velHotLevel, "hot");
+    assert.equal(zhState.velHotPlace, "top");
+    assert.equal(zhState.velHotBeforeGrok, "Grok", "Velocity pill must sit right before top-right Grok/caret buttons");
+    assert.match(zhState.velRocket, /^\d+(?:\.\d)?K\/h$/);
+    assert.equal(zhState.velRocketLevel, "rocket");
+    assert.equal(zhState.velRocketViewsDuplicated, 0, "Must still show velocity without duplicating visible native views");
+    assert.equal(zhState.velOldCount, 0, "Posts older than 48h must not show velocity badge");
+
+    // Verify floating hovercard displays live velocity and 24h forecast on hover.
+    await evaluate(`(() => {
+      const el = document.querySelector('#vel-rocket .xvr-velocity');
+      el.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    })()`);
+    await delay(160);
+    const hoverText = await evaluate(`document.querySelector('.xvr-hovercard[data-open="true"]')?.innerText ?? null`);
+    assert.ok(hoverText && hoverText.includes("正在爆") && hoverText.includes("预计 24h 曝光") && hoverText.includes("45,000"),
+      `Hovercard missing forecast info: ${hoverText}`);
+
+    // Verify velocity badge self-heals immediately if React wipes header buttons on re-render.
+    await evaluate(`document.querySelector('#vel-hot .xvr-velocity')?.remove()`);
+    let velHealed = false;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      velHealed = await evaluate(`Boolean(document.querySelector('#vel-hot .xvr-velocity'))`);
+      if (velHealed) break;
+      await delay(50);
+    }
+    assert.equal(velHealed, true, "Velocity pill must self-heal after DOM removal/re-render");
 
     // Verify subpixel alignment in both Classic 20px X bar and New Tailwind X bar.
     const align = await evaluate(`(() => {
