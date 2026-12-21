@@ -1,6 +1,6 @@
 /* Headless Chrome verification for X Views Restore (no external network requests). */
 const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
+const { readFileSync, writeFileSync } = require("node:fs");
 const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const { runInNewContext } = require("node:vm");
@@ -551,6 +551,89 @@ async function check() {
     }
     assert.equal(reorderedOk, true, "Must restore views slot immediately after like slot on reorder");
 
+    // Verify toolbar popup independent live toggles without reloading X tab.
+    const { targetId: popupTargetId } = await cdp.send("Target.createTarget", {
+      url: `chrome-extension://${pkg.id}/popup.html`,
+    });
+    const { sessionId: popupTab } = await cdp.send("Target.attachToTarget", {
+      targetId: popupTargetId, flatten: false,
+    });
+    function sendTo(sessionId, method, params = {}, timeout = 8000) {
+      const id = ++messageId;
+      const response = new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          cdp.off("Target.receivedMessageFromTarget", receive);
+          reject(new Error(`Timeout waiting for ${method}`));
+        }, timeout);
+        function receive(event) {
+          if (event.sessionId !== sessionId) return;
+          const message = JSON.parse(event.message);
+          if (message.id !== id) return;
+          clearTimeout(timer);
+          cdp.off("Target.receivedMessageFromTarget", receive);
+          if (message.error) reject(new Error(message.error.message));
+          else resolve(message.result);
+        }
+        cdp.on("Target.receivedMessageFromTarget", receive);
+      });
+      return cdp.send("Target.sendMessageToTarget", {
+        sessionId,
+        message: JSON.stringify({ id, method, params }),
+      }).then(() => response);
+    }
+    const evalPopup = async expression => (await sendTo(popupTab, "Runtime.evaluate", {
+      expression, awaitPromise: true, returnByValue: true,
+    })).result.value;
+
+    let popupInit;
+    for (let attempt = 0; attempt < 30; attempt++) {
+      popupInit = await evalPopup(`(() => {
+        const v = document.getElementById('toggleViews');
+        const vel = document.getElementById('toggleVelocity');
+        const ver = document.getElementById('version');
+        return v && vel ? { views: v.checked, velocity: vel.checked, version: ver?.textContent ?? '' } : null;
+      })()`);
+      if (popupInit?.version) break;
+      await delay(50);
+    }
+    assert.deepEqual(popupInit, { views: true, velocity: true, version: "v1.2.0" });
+
+    if (process.argv[2]) {
+      await sendTo(popupTab, "Emulation.setDeviceMetricsOverride", {
+        width: 300, height: 220, deviceScaleFactor: 2, mobile: false,
+      });
+      const shot = await sendTo(popupTab, "Page.captureScreenshot", { format: "png" });
+      writeFileSync(process.argv[2], Buffer.from(shot.data, "base64"));
+    }
+
+    async function waitCounts(expectedViews, expectedVelocity) {
+      let counts;
+      for (let attempt = 0; attempt < 30; attempt++) {
+        counts = await evaluate(`({
+          views: document.querySelectorAll('.xvr-views-slot').length,
+          velocity: document.querySelectorAll('.xvr-velocity').length,
+        })`);
+        const viewsOk = expectedViews ? counts.views > 0 : counts.views === 0;
+        const velOk = expectedVelocity ? counts.velocity >= 3 : counts.velocity === 0;
+        if (viewsOk && velOk) return counts;
+        await delay(50);
+      }
+      assert.fail(`Live toggle timeout: expected views=${expectedViews} velocity=${expectedVelocity}, got ${JSON.stringify(counts)}`);
+    }
+
+    // 1) Turn velocity OFF -> velocity disappears immediately while views remain.
+    await evalPopup(`document.getElementById('toggleVelocity').click()`);
+    await waitCounts(true, false);
+    // 2) Turn views OFF -> both disappear immediately.
+    await evalPopup(`document.getElementById('toggleViews').click()`);
+    await waitCounts(false, false);
+    // 3) Turn velocity ON while views stays OFF -> velocity returns independently.
+    await evalPopup(`document.getElementById('toggleVelocity').click()`);
+    await waitCounts(false, true);
+    // 4) Turn views back ON -> both visible again.
+    await evalPopup(`document.getElementById('toggleViews').click()`);
+    const restoredCounts = await waitCounts(true, true);
+
     await send("Page.navigate", { url: enUrl });
     let enState;
     for (let attempt = 0; attempt < 40; attempt++) {
@@ -564,7 +647,7 @@ async function check() {
     assert.equal(enState.count, "185.4K");
     assert.equal(enState.title, "185,400 views");
 
-    console.log(JSON.stringify({ ok: true, extensionId: pkg.id, zhState, align, reorderedOk, enState }));
+    console.log(JSON.stringify({ ok: true, extensionId: pkg.id, zhState, align, reorderedOk, popupInit, restoredCounts, enState }));
   } finally {
     await browser.close();
   }
