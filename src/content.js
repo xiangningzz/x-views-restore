@@ -28,6 +28,9 @@
   const hoverMetrics = new Map();
   const probedAt = new Map();
   const obsStore = createObservationStore("xvr_velocity_obs_v1", 300);
+  const SETTINGS_KEY = "xvrSettings";
+  let settings = { showViews: true, showVelocity: true };
+  let settingsReady = !globalThis.chrome?.storage?.local;
   let queued = false;
   let hovercardEl = null;
   let activeAnchor = null;
@@ -704,6 +707,7 @@
   }
 
   document.addEventListener("pointerover", event => {
+    if (!settings.showVelocity) return;
     const target = event.target instanceof Element ? event.target : null;
     const anchor = target?.closest(`.${VELOCITY_CLASS}, .${PILL_CLASS}`);
     if (!anchor) return;
@@ -749,7 +753,14 @@
   }
 
   function update() {
+    if (!settingsReady) return;
     syncThemeAttr();
+    if (!settings.showViews && !settings.showVelocity) {
+      hideHovercard();
+      for (const el of document.querySelectorAll(`.${SLOT_CLASS}, .${VELOCITY_CLASS}`)) el.remove();
+      return;
+    }
+    if (!settings.showVelocity) hideHovercard();
     const probeIds = [];
     const now = Date.now();
     const detailPage = STATUS_PAGE_PATTERN.test(location.pathname);
@@ -792,10 +803,15 @@
         continue;
       }
 
-      if (nativeVisible || !actionBar) {
+      if (!settings.showViews || nativeVisible || !actionBar) {
         existingSlot?.remove();
       } else {
         ensureViewsSlot(actionBar, existingSlot, id, views);
+      }
+
+      if (!settings.showVelocity) {
+        existingVelocity?.remove();
+        continue;
       }
 
       const createdAt = resolveCreatedAt(body, id);
@@ -846,6 +862,30 @@
     }
     if (changed) schedule();
   });
+
+  function applySettings(raw, immediate = false) {
+    settingsReady = true;
+    settings = {
+      showViews: raw?.showViews !== false,
+      showVelocity: raw?.showVelocity !== false,
+    };
+    if (immediate) update();
+    else schedule();
+  }
+
+  if (globalThis.chrome?.storage?.local) {
+    chrome.storage.local.get(SETTINGS_KEY).then(data => {
+      applySettings(data?.[SETTINGS_KEY], true);
+    }).catch(() => {
+      settingsReady = true;
+      update();
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && changes[SETTINGS_KEY]) {
+        applySettings(changes[SETTINGS_KEY].newValue, true);
+      }
+    });
+  }
 
   window.addEventListener("popstate", schedule);
   globalThis.navigation?.addEventListener?.("currententrychange", schedule);
