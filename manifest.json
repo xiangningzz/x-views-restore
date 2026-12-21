@@ -1,9 +1,19 @@
 {
   "manifest_version": 3,
   "name": "X Views Restore (X 曝光量显示)",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "minimum_chrome_version": "116",
-  "description": "Restore post view counts, live hourly view velocity, and 24h view forecasts on X (Twitter) with zero extra API requests and zero Chrome permissions.",
+  "description": "Restore post view counts, live hourly view velocity, and 24h view forecasts on X (Twitter) with independent display toggles and zero extra API requests.",
+  "permissions": ["storage"],
+  "action": {
+    "default_title": "X Views Restore",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
   "icons": {
     "16": "icons/icon-16.png",
     "48": "icons/icon-48.png",

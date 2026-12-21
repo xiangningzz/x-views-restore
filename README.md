@@ -1,8 +1,8 @@
 # X Views Restore (X 曝光量 & 实时流速显示)
 
-一个极简、零权限、纯本地运行的 Chrome / Edge 扩展，用于在 X（Twitter）网页端补回推文底部**原生风格曝光量**，并实时计算展示每条推文的**每小时曝光流速**与**预计 24 小时曝光量**（支持首页信息流、自己主页、他人主页、转帖、搜索与列表）。
+一个极简、低权限、纯本地运行的 Chrome / Edge 扩展，用于在 X（Twitter）网页端补回推文底部**原生风格曝光量**，并实时计算展示每条推文的**每小时曝光流速**与**预计 24 小时曝光量**（支持首页信息流、自己主页、他人主页、转帖、搜索与列表，支持随时一键分别开关）。
 
-A minimal, zero-permission, local-only Chrome / Edge extension that restores post view counts on X (Twitter) and displays real-time hourly view velocity & 24h view forecasts across Home, Profiles, Reposts, Search, and Lists.
+A minimal, privacy-first, local-only Chrome / Edge extension that restores post view counts on X (Twitter) and displays real-time hourly view velocity & 24h view forecasts across Home, Profiles, Reposts, Search, and Lists — with independent instant toggles for both displays.
 
 ---
 
@@ -14,8 +14,9 @@ A minimal, zero-permission, local-only Chrome / Edge extension that restores pos
   - 鼠标悬停在流速标签或底部曝光量上，即时浮现清晰卡片，查看**当前流速（含加速/回落趋势）、预计 24 小时曝光量、当前精确曝光量与已发布时长**。
   - 采用基于 Twitter Snowflake ID 的毫秒级发帖时间 + 5 层被动曝光提取 + `sessionStorage` 跨刷新实测差分校准，页面刷新（`F5`）或 X 局部重绘后不会丢失或消失。
 - **原生视觉风格**：使用 X 原生柱状图图标与排版，自动适配浅色 / 暗蓝 / 纯黑主题，经典版与新版 Tailwind 操作栏亚像素对齐；若 X 页面本身已显示曝光量则自动跳过，不会重复显示。
-- **零权限 & 零额外请求**：
-  - `manifest.json` **不申请任何 Chrome 敏感权限**（无 `storage`、无 `cookies`、无 `tabs`、无后台常驻进程）；
+- **独立开关，即时生效**：点击浏览器工具栏的插件图标即可弹出设置卡片，分别一键开关 **「显示曝光量」** 和 **「显示实时流速」**，修改后无需刷新 X 页面立即生效。
+- **最小权限 & 零额外请求**：
+  - `manifest.json` 仅申请本地 `storage` 权限用于保存你的开关偏好（无 `cookies`、无 `tabs`、无后台常驻进程，安装无敏感权限弹窗）；
   - **不向 X 发起任何额外网络请求**，只被动读取 X 自身已经下发给页面的数据，不收集、不上传任何用户信息，不触碰账号登录态。
 
 ---
@@ -24,7 +25,7 @@ A minimal, zero-permission, local-only Chrome / Edge extension that restores pos
 
 ### 方式一：直接下载安装包（推荐，30 秒搞定）
 
-1. 点击页面右侧的 **Releases**，下载最新版本的压缩包（例如 **`x-views-restore-v1.1.0.zip`**）。
+1. 点击页面右侧的 **Releases**，下载最新版本的压缩包（例如 **`x-views-restore-v1.2.0.zip`**）。
 2. 将压缩包解压到本地任意固定文件夹（例如 `~/extensions/x-views-restore`，**不要删除解压后的文件夹**，Chrome 运行扩展需要读取它）。
 3. 在 Chrome 地址栏输入 `chrome://extensions` 回车（Edge 浏览器输入 `edge://extensions`）。
 4. 打开页面右上角的 **「开发者模式」**（Developer mode）开关。
@@ -42,6 +43,7 @@ git clone https://github.com/xiangningzz/x-views-restore.git
 
 - **在哪里生效**：首页信息流（`x.com/home`）、自己主页、他人主页、搜索页、列表、书签等所有包含推文卡片的页面。
 - **查看精确数字**：将鼠标悬停在曝光量上，会浮现完整千分位精确数字（例如 `曝光量 30,942`）。
+- **随时关闭/开启单项显示**：点击 Chrome 工具栏的插件图标，可单独关闭「显示曝光量」或「显示实时流速」，关闭后立即隐藏对应元素，随时重新开启。
 - **版本更新**：后续下载新版 zip 覆盖解压到同一目录，在 `chrome://extensions` 点击该插件卡片右下角的刷新图标，再刷新 X 标签页即可。
 - **卸载停用**：在 `chrome://extensions` 点击关闭开关或「移除」即可彻底停用，无任何本机残留。
 
@@ -77,13 +79,16 @@ git clone https://github.com/xiangningzz/x-views-restore.git
 
 ```text
 x-views-restore/
-├── manifest.json             # Manifest V3 配置（零权限）
+├── manifest.json             # Manifest V3 配置（仅本地 storage 保存开关）
+├── popup.html                # 工具栏弹出开关面板（独立控制曝光量与实时流速）
 ├── icons/                    # 16 / 48 / 128 扩展图标
 ├── src/
 │   ├── views-interceptor.js  # 主世界被动曝光提取（GraphQL / SSR / Fiber）
 │   ├── velocity.js           # 实时流速与 24h 曝光预测引擎
 │   ├── content.js            # 推文操作栏曝光、流速胶囊与悬停卡片渲染
-│   └── content.css           # 轻量样式（浅色/深色自适应）
+│   ├── content.css           # 页面轻量样式（浅色/深色自适应）
+│   ├── popup.js              # 弹出开关面板逻辑（实时同步至所有 X 标签页）
+│   └── popup.css             # 弹出开关面板样式（浅色/深色自适应）
 ├── scripts/
 │   └── check-browser.cjs     # Headless Chrome 自动化回归验证
 ├── LICENSE                   # MIT License

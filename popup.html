@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>X Views Restore</title>
+  <link rel="stylesheet" href="src/popup.css">
+</head>
+<body>
+  <header class="head">
+    <div class="brand">
+      <img src="icons/icon-48.png" width="22" height="22" alt="">
+      <h1 id="title">X Views Restore</h1>
+    </div>
+    <span class="ver" id="version"></span>
+  </header>
+
+  <main class="list">
+    <label class="row" for="toggleViews">
+      <span class="meta">
+        <strong id="viewsLabel">显示曝光量</strong>
+        <small id="viewsDesc">在推文底部操作栏补回原生风格曝光量</small>
+      </span>
+      <span class="switch">
+        <input id="toggleViews" type="checkbox" role="switch" checked>
+        <span class="track" aria-hidden="true"></span>
+      </span>
+    </label>
+
+    <label class="row" for="toggleVelocity">
+      <span class="meta">
+        <strong id="velocityLabel">显示实时流速</strong>
+        <small id="velocityDesc">48 小时内推文右上角显示每小时流速与 24h 预测</small>
+      </span>
+      <span class="switch">
+        <input id="toggleVelocity" type="checkbox" role="switch" checked>
+        <span class="track" aria-hidden="true"></span>
+      </span>
+    </label>
+  </main>
+
+  <footer class="foot" id="status" role="status">切换即时生效，无需刷新页面</footer>
+  <script src="src/popup.js"></script>
+</body>
+</html>
