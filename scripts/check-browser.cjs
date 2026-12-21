@@ -126,6 +126,10 @@ async function check() {
     const idVelHot = makeSnowflake(nowMs - 3 * 3_600_000, 12n);
     const idVelRocket = makeSnowflake(nowMs - Math.round(1.5 * 3_600_000), 13n);
     const idVelOld = makeSnowflake(nowMs - 50 * 3_600_000, 14n);
+    const idLightboxMain = makeSnowflake(nowMs - 2 * 3_600_000, 15n);
+    const idLightboxReply = makeSnowflake(nowMs - 3 * 3_600_000, 16n);
+    const idNarrowCard = makeSnowflake(nowMs - 2 * 3_600_000, 17n);
+    const idCrowdedHeader = makeSnowflake(nowMs - 2 * 3_600_000, 18n);
     const idNativeBtn = "2132725026411642991";
     const idGroupAria = "2132725026411642992";
     const idGraphql = "2132725026411642993";
@@ -215,6 +219,63 @@ async function check() {
           <div role="group" class="bar" aria-label="500 回复、5000 点赞、500000 次观看">
             <div class="slot" data-engagement-action="reply"><button class="x-engagement-button" aria-label="500 回复"><span class="x-engagement-pill">500</span></button></div>
             <div class="slot" data-engagement-action="like"><button class="x-engagement-button" aria-label="5000 点赞"><span class="x-engagement-pill">5000</span></button></div>
+            <div class="trailing"><button aria-label="书签">🔖</button></div>
+          </div>
+        </article>
+      </div>
+      <!-- Image lightbox modal (350px narrow right rail, exact layout from user screenshot) -->
+      <div id="photo-lightbox" role="dialog" aria-modal="true" style="width: 350px;">
+        <div id="lightbox-main" class="card">
+          <article>
+            <div class="hdr">
+              <div data-testid="User-Name" style="min-width: 0; flex: 1; overflow-wrap: break-word;"><div>I.</div><div>@peppipets</div><a href="/peppipets/status/${idLightboxMain}">2小时</a></div>
+              <div class="hdr-right"><button style="width: 64px;">关注</button><button aria-label="Grok">Ø</button><button data-testid="caret" aria-label="更多">…</button></div>
+            </div>
+            <div role="group" class="bar" style="width: 318px;" aria-label="1152 回复、2505 转帖、50000 点赞、842000 次观看">
+              <div class="slot" data-engagement-action="reply"><button class="x-engagement-button" aria-label="1152 回复"><span class="x-engagement-pill">1152</span></button></div>
+              <div class="slot" data-engagement-action="like"><button class="x-engagement-button" aria-label="50000 点赞"><span class="x-engagement-pill">5万</span></button></div>
+              <div class="trailing"><button aria-label="书签">🔖</button></div>
+            </div>
+          </article>
+        </div>
+        <div id="lightbox-reply" class="card">
+          <article>
+            <div class="hdr">
+              <div data-testid="User-Name" style="min-width: 0; flex: 1;">YinCheryl... · <a href="/yincheryl/status/${idLightboxReply}">3小时</a></div>
+              <div class="hdr-right"><button data-testid="caret" aria-label="更多">…</button></div>
+            </div>
+            <div role="group" class="bar" style="width: 318px;" aria-label="10 回复、40 点赞、25000 次观看">
+              <div class="slot" data-engagement-action="reply"><button class="x-engagement-button" aria-label="10 回复"><span class="x-engagement-pill">10</span></button></div>
+              <div class="slot" data-engagement-action="like"><button class="x-engagement-button" aria-label="40 点赞"><span class="x-engagement-pill">40</span></button></div>
+              <div class="trailing"><button aria-label="书签">🔖</button></div>
+            </div>
+          </article>
+        </div>
+      </div>
+      <!-- Narrow non-modal split-screen card (380px) -->
+      <div id="narrow-card" class="card" style="width: 380px;">
+        <article>
+          <div class="hdr">
+            <div data-testid="User-Name"><a href="/narrow">NarrowUser</a><a href="/narrow/status/${idNarrowCard}">2h</a></div>
+            <div class="hdr-right"><button data-testid="caret" aria-label="更多">…</button></div>
+          </div>
+          <div role="group" class="bar" style="width: 348px;" aria-label="12 回复、50 点赞、42000 次观看">
+            <div class="slot" data-engagement-action="reply"><button class="x-engagement-button" aria-label="12 回复"><span class="x-engagement-pill">12</span></button></div>
+            <div class="slot" data-engagement-action="like"><button class="x-engagement-button" aria-label="50 点赞"><span class="x-engagement-pill">50</span></button></div>
+            <div class="trailing"><button aria-label="书签">🔖</button></div>
+          </div>
+        </article>
+      </div>
+      <!-- Medium card (460px) with crowded Follow + Subscribe + Grok + More header -->
+      <div id="crowded-header" class="card" style="width: 460px;">
+        <article>
+          <div class="hdr">
+            <div data-testid="User-Name" style="min-width: 0; flex: 1;">CreatorName @creatorhandle · <a href="/creator/status/${idCrowdedHeader}">2h</a></div>
+            <div class="hdr-right"><button style="width: 80px;">订阅</button><button style="width: 80px;">关注</button><button style="width: 28px;" aria-label="Grok">Ø</button><button style="width: 28px;" data-testid="caret" aria-label="更多">…</button></div>
+          </div>
+          <div role="group" class="bar" style="width: 428px;" aria-label="30 回复、200 点赞、96000 次观看">
+            <div class="slot" data-engagement-action="reply"><button class="x-engagement-button" aria-label="30 回复"><span class="x-engagement-pill">30</span></button></div>
+            <div class="slot" data-engagement-action="like"><button class="x-engagement-button" aria-label="200 点赞"><span class="x-engagement-pill">200</span></button></div>
             <div class="trailing"><button aria-label="书签">🔖</button></div>
           </div>
         </article>
@@ -448,6 +509,9 @@ async function check() {
         velRocketLevel: document.querySelector('#vel-rocket .xvr-velocity')?.dataset.level ?? null,
         velRocketViewsDuplicated: document.querySelectorAll('#vel-rocket .xvr-views-slot').length,
         velOldCount: document.querySelectorAll('#vel-old .xvr-velocity').length,
+        lightboxVelCount: document.querySelectorAll('#photo-lightbox .xvr-velocity').length,
+        narrowVelCount: document.querySelectorAll('#narrow-card .xvr-velocity').length,
+        crowdedVelCount: document.querySelectorAll('#crowded-header .xvr-velocity').length,
       }))()`);
       if (zhState.groupAria && zhState.graphql && zhState.cssHidden && zhState.fiber
         && zhState.repostNested && zhState.repostFiber && zhState.zeroEngagement && zhState.outerQuote
@@ -475,6 +539,9 @@ async function check() {
     assert.equal(zhState.velRocketLevel, "rocket");
     assert.equal(zhState.velRocketViewsDuplicated, 0, "Must still show velocity without duplicating visible native views");
     assert.equal(zhState.velOldCount, 0, "Posts older than 48h must not show velocity badge");
+    assert.equal(zhState.lightboxVelCount, 0, "Must never inject velocity pills inside image/video lightbox dialogs");
+    assert.equal(zhState.narrowVelCount, 0, "Must not inject velocity pills into narrow (<450px) cards");
+    assert.equal(zhState.crowdedVelCount, 0, "Must not inject velocity pills into crowded headers with insufficient author space");
 
     // Verify floating hovercard displays live velocity and 24h forecast on hover.
     await evaluate(`(() => {
@@ -596,7 +663,7 @@ async function check() {
       if (popupInit?.version) break;
       await delay(50);
     }
-    assert.deepEqual(popupInit, { views: true, velocity: true, version: "v1.2.0" });
+    assert.deepEqual(popupInit, { views: true, velocity: true, version: "v1.2.1" });
 
     if (process.argv[2]) {
       await sendTo(popupTab, "Emulation.setDeviceMetricsOverride", {
