@@ -38,3 +38,149 @@
   align-items: center;
   line-height: 1;
 }
+
+.xvr-velocity {
+  align-self: center;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  margin-right: 6px;
+  padding: 0 3px;
+  border-radius: 999px;
+  color: #008a4e;
+  font: 600 12.5px/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+
+:root[data-xvr-theme="dark"] .xvr-velocity {
+  color: #34d399;
+}
+
+.xvr-velocity[data-level="hot"] {
+  padding: 0 8px 0 6px;
+  background: rgba(244, 33, 46, 0.12);
+  color: #d91b2b;
+}
+
+:root[data-xvr-theme="dark"] .xvr-velocity[data-level="hot"] {
+  background: rgba(244, 33, 46, 0.22);
+  color: #ff6b78;
+}
+
+.xvr-velocity[data-level="rocket"] {
+  padding: 0 8px 0 6px;
+  background: #f4212e;
+  color: #ffffff;
+}
+
+.xvr-velocity[data-place="bar"] {
+  height: 20px;
+  margin: 0 6px 0 0;
+}
+
+.xvr-velocity-icon {
+  display: block;
+  width: 13px;
+  height: 13px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.xvr-velocity[data-level="rocket"] .xvr-velocity-icon {
+  animation: xvr-flicker 1.6s ease-in-out infinite;
+}
+
+@keyframes xvr-flicker {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.14); }
+}
+
+.xvr-hovercard {
+  position: fixed;
+  z-index: 2147483640;
+  min-width: 196px;
+  max-width: 268px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #14181e;
+  color: #f7f9f9;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  font: 400 12.5px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(2px);
+  transition: opacity 110ms ease, transform 110ms ease;
+}
+
+.xvr-hovercard[data-open="true"] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+:root[data-xvr-theme="dark"] .xvr-hovercard {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: #1b2028;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+}
+
+.xvr-hc-title {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.xvr-hc-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.xvr-hc-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.xvr-hc-k {
+  color: rgba(247, 249, 249, 0.72);
+  white-space: nowrap;
+}
+
+.xvr-hc-v {
+  font-weight: 600;
+  color: #ffffff;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.xvr-hc-foot {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 11px;
+  color: rgba(247, 249, 249, 0.64);
+  line-height: 1.35;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xvr-velocity[data-level="rocket"] .xvr-velocity-icon {
+    animation: none;
+  }
+  .xvr-hovercard {
+    transition: none;
+  }
+}

@@ -1,20 +1,48 @@
 "use strict";
 
 (() => {
+  const {
+    snowflakeTimestamp,
+    computeVelocity,
+    formatVelocity,
+    createObservationStore,
+  } = globalThis.XViewsVelocity;
+
   const MESSAGE_VIEWS = "xvr-post-views";
   const MESSAGE_PROBE = "xvr-probe-views";
   const SLOT_CLASS = "xvr-views-slot";
   const PILL_CLASS = "xvr-views-pill";
   const COUNT_CLASS = "xvr-views-count";
+  const VELOCITY_CLASS = "xvr-velocity";
+  const HOVERCARD_CLASS = "xvr-hovercard";
+  const THEME_ATTR = "data-xvr-theme";
   const BAR_CHART_PATH = "M8.75 21V3h2v18h-2zM18 21V8.5h2V21h-2zM4 21l.004-10h2L6 21H4zm9.248 0v-7h2v7h-2z";
+  const FLAME_PATH = "M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z";
   const STATUS_PAGE_PATTERN = /^\/[^/]+\/status\/\d+(?:\/|$)/i;
   const VIEW_LABEL_PATTERN = /观看|觀看|浏览|瀏覽|查看|曝光|件の表示|조회|\bviews?\b|\bimpressions?\b|帖子分析|analytics/i;
   const TRAILING_ACTION_PATTERN = /书签|書籤|分享|ブックマーク|共有|북마크|공유|bookmark|share/i;
+  const MORE_BUTTON_PATTERN = /^(?:更多|more|もっと見る|더 보기)$/i;
   const numberFormatter = new Intl.NumberFormat();
 
   const pageViews = new Map();
+  const hoverMetrics = new Map();
   const probedAt = new Map();
+  const obsStore = createObservationStore("xvr_velocity_obs_v1", 300);
   let queued = false;
+  let hovercardEl = null;
+  let activeAnchor = null;
+  let showTimer = null;
+  let hideTimer = null;
+
+  function parseCompactCount(text) {
+    if (typeof text !== "string" || !text) return null;
+    const match = /([\d,，]+(?:\.\d+)?)\s*([KMB万萬亿億]?)/i.exec(text.trim());
+    if (!match) return null;
+    const units = { "": 1, K: 1e3, M: 1e6, B: 1e9, 万: 1e4, 萬: 1e4, 亿: 1e8, 億: 1e8 };
+    const unit = match[2].toUpperCase();
+    const value = Math.round(Number(match[1].replace(/[,，]/g, "")) * (units[unit] ?? units[match[2]] ?? 1));
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  }
 
   function parseViews(text) {
     if (typeof text !== "string" || !text) return null;
@@ -45,20 +73,21 @@
   }
 
   function formatViews(views) {
-    if (!Number.isSafeInteger(views) || views < 0) return "";
+    if (!Number.isFinite(views) || views < 0) return "";
+    const rounded = Math.round(views);
     const locale = detectLocale();
     if (locale === "zh-hans" || locale === "zh-hant" || locale === "ja") {
-      if (views < 10_000) return String(views);
+      if (rounded < 10_000) return String(rounded);
       const tenK = locale === "zh-hant" ? "萬" : "万";
       const hundredM = locale === "zh-hans" ? "亿" : "億";
-      if (views < 100_000_000) return `${(Math.floor(views / 1000) / 10).toFixed(1).replace(/\.0$/, "")}${tenK}`;
-      return `${(Math.floor(views / 10_000_000) / 10).toFixed(1).replace(/\.0$/, "")}${hundredM}`;
+      if (rounded < 100_000_000) return `${(Math.floor(rounded / 1000) / 10).toFixed(1).replace(/\.0$/, "")}${tenK}`;
+      return `${(Math.floor(rounded / 10_000_000) / 10).toFixed(1).replace(/\.0$/, "")}${hundredM}`;
     }
-    if (views < 1_000) return String(views);
-    if (views < 10_000) return numberFormatter.format(views);
-    if (views < 1_000_000) return `${(Math.floor(views / 100) / 10).toFixed(1).replace(/\.0$/, "")}K`;
-    if (views < 1_000_000_000) return `${(Math.floor(views / 100_000) / 10).toFixed(1).replace(/\.0$/, "")}M`;
-    return `${(Math.floor(views / 100_000_000) / 10).toFixed(1).replace(/\.0$/, "")}B`;
+    if (rounded < 1_000) return String(rounded);
+    if (rounded < 10_000) return numberFormatter.format(rounded);
+    if (rounded < 1_000_000) return `${(Math.floor(rounded / 100) / 10).toFixed(1).replace(/\.0$/, "")}K`;
+    if (rounded < 1_000_000_000) return `${(Math.floor(rounded / 100_000) / 10).toFixed(1).replace(/\.0$/, "")}M`;
+    return `${(Math.floor(rounded / 100_000_000) / 10).toFixed(1).replace(/\.0$/, "")}B`;
   }
 
   function formatTooltip(views) {
@@ -68,6 +97,98 @@
     if (locale === "zh-hant") return `觀看次數 ${exact}`;
     if (locale === "ja") return `${exact} 件の表示`;
     return `${exact} views`;
+  }
+
+  function formatAge(ageHours, locale) {
+    if (!Number.isFinite(ageHours) || ageHours < 0) return "";
+    if (ageHours < 1) {
+      const mins = Math.max(1, Math.round(ageHours * 60));
+      if (locale === "zh-hans") return `${mins} 分钟`;
+      if (locale === "zh-hant") return `${mins} 分鐘`;
+      if (locale === "ja") return `${mins}分`;
+      return `${mins}m`;
+    }
+    const shown = ageHours >= 10 ? String(Math.round(ageHours)) : ageHours.toFixed(1).replace(/\.0$/, "");
+    if (locale === "zh-hans") return `${shown} 小时`;
+    if (locale === "zh-hant") return `${shown} 小時`;
+    if (locale === "ja") return `${shown}時間`;
+    return `${shown}h`;
+  }
+
+  function formatVelocityTitle(vel, locale) {
+    const isZhHans = locale === "zh-hans";
+    const isZhHant = locale === "zh-hant";
+    const isJa = locale === "ja";
+    const rateText = formatVelocity(vel.rate);
+    const projText = vel.within24h && vel.projected24h !== null ? formatViews(vel.projected24h) : null;
+    if (isZhHans) return projText ? `当前流速 ${rateText} · 预计 24h 曝光 ${projText}` : `当前流速 ${rateText}`;
+    if (isZhHant) return projText ? `目前流速 ${rateText} · 預計 24h 觀看 ${projText}` : `目前流速 ${rateText}`;
+    if (isJa) return projText ? `現在 ${rateText} · 24h予測 ${projText}` : `現在 ${rateText}`;
+    return projText ? `Velocity ${rateText} · 24h forecast ${projText}` : `Velocity ${rateText}`;
+  }
+
+  function copyForLocale(locale) {
+    if (locale === "zh-hans") {
+      return {
+        titles: { none: "实时流速", hot: "正在升温", rocket: "正在爆" },
+        rate: "当前流速",
+        trends: { accelerating: "加速 ↑", steady: "平稳", cooling: "回落 ↓" },
+        projected: "预计 24h 曝光",
+        past24h: "已满 24h",
+        views: "当前曝光",
+        age: "已发布",
+        footMeasured: (mins, delta) => `基于最近 ${mins} 分钟实测增量（+${delta}）校准`,
+        footEstimated: age => `基于发帖 ${age} 衰减模型估算`,
+      };
+    }
+    if (locale === "zh-hant") {
+      return {
+        titles: { none: "即時流速", hot: "正在升溫", rocket: "正在爆" },
+        rate: "目前流速",
+        trends: { accelerating: "加速 ↑", steady: "平穩", cooling: "回落 ↓" },
+        projected: "預計 24h 觀看",
+        past24h: "已滿 24h",
+        views: "目前觀看",
+        age: "已發布",
+        footMeasured: (mins, delta) => `基於最近 ${mins} 分鐘實測增量（+${delta}）校準`,
+        footEstimated: age => `基於發文 ${age} 衰減模型估算`,
+      };
+    }
+    if (locale === "ja") {
+      return {
+        titles: { none: "現在の流速", hot: "上昇中", rocket: "急上昇" },
+        rate: "現在の流速",
+        trends: { accelerating: "加速 ↑", steady: "安定", cooling: "減速 ↓" },
+        projected: "24時間予測",
+        past24h: "24時間経過",
+        views: "現在の表示",
+        age: "投稿経過",
+        footMeasured: (mins, delta) => `直近 ${mins} 分の実測増分（+${delta}）で補正`,
+        footEstimated: age => `投稿後 ${age} の減衰モデルで推定`,
+      };
+    }
+    return {
+      titles: { none: "Velocity", hot: "Heating up", rocket: "Going viral" },
+      rate: "Velocity",
+      trends: { accelerating: "Rising ↑", steady: "Steady", cooling: "Cooling ↓" },
+      projected: "24h forecast",
+      past24h: "Past 24h",
+      views: "Current views",
+      age: "Published",
+      footMeasured: (mins, delta) => `Calibrated from +${delta} views over ${mins}m`,
+      footEstimated: age => `Estimated via 8h decay model (${age} old)`,
+    };
+  }
+
+  function syncThemeAttr() {
+    const bg = document.body ? getComputedStyle(document.body).backgroundColor : "";
+    const match = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(bg);
+    if (!match) return;
+    const lum = (Number(match[1]) * 299 + Number(match[2]) * 587 + Number(match[3]) * 114) / 1000;
+    const next = lum < 140 ? "dark" : "light";
+    if (document.documentElement.getAttribute(THEME_ATTR) !== next) {
+      document.documentElement.setAttribute(THEME_ATTR, next);
+    }
   }
 
   function ownElements(post, selector) {
@@ -106,6 +227,16 @@
       if (match) return match[1];
     }
     return null;
+  }
+
+  function resolveCreatedAt(body, id) {
+    const timeEl = ownElements(body, "time[datetime]")[0];
+    if (timeEl) {
+      const parsed = Date.parse(timeEl.getAttribute("datetime") ?? "");
+      if (Number.isFinite(parsed)) return parsed;
+    }
+    const snowflake = snowflakeTimestamp(id);
+    return Number.isFinite(snowflake) ? snowflake : NaN;
   }
 
   function isHiddenInsidePost(element, post) {
@@ -160,14 +291,36 @@
     return null;
   }
 
-  function hasDetailInlineViews(post, id) {
+  function findDetailInlineViews(post, id) {
     for (const link of ownElements(post, 'a[href*="/status/"]')) {
       if (link.closest('[role="group"]')) continue;
       const href = link.getAttribute("href") ?? "";
       if (!href.includes(`/status/${id}`)) continue;
-      if (VIEW_LABEL_PATTERN.test(link.innerText) && parseViews(link.innerText) !== null) return true;
+      if (VIEW_LABEL_PATTERN.test(link.innerText)) {
+        const value = parseViews(link.innerText);
+        if (value !== null) return value;
+      }
     }
-    return false;
+    return null;
+  }
+
+  function readActionEngagement(actionBar) {
+    if (!actionBar) return {};
+    const out = {};
+    const readFrom = selector => {
+      const el = actionBar.querySelector(selector);
+      if (!el) return undefined;
+      const label = el.getAttribute("aria-label") ?? "";
+      const val = parseCompactCount(label) ?? parseCompactCount(el.textContent ?? "");
+      return val === null ? undefined : val;
+    };
+    const replies = readFrom('[data-engagement-action="reply"] button, [data-testid="reply"]');
+    const retweets = readFrom('[data-engagement-action="retweet"] button, [data-testid="retweet"], [data-testid="unretweet"]');
+    const likes = readFrom('[data-engagement-action="like"] button, [data-testid="like"], [data-testid="unlike"]');
+    if (replies !== undefined) out.replies = replies;
+    if (retweets !== undefined) out.retweets = retweets;
+    if (likes !== undefined) out.likes = likes;
+    return out;
   }
 
   function createViewsSlot() {
@@ -187,6 +340,35 @@
     pill.append(svg, count);
     slot.append(pill);
     return slot;
+  }
+
+  function createVelocityIcon(kind) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "xvr-velocity-icon");
+    svg.setAttribute("data-kind", kind);
+    if (kind === "flame") {
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", FLAME_PATH);
+      svg.append(path);
+    } else {
+      const line1 = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+      line1.setAttribute("points", "22 7 13.5 15.5 8.5 10.5 2 17");
+      const line2 = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+      line2.setAttribute("points", "16 7 22 7 22 13");
+      svg.append(line1, line2);
+    }
+    return svg;
+  }
+
+  function createVelocityBadge() {
+    const badge = document.createElement("span");
+    badge.className = VELOCITY_CLASS;
+    const rate = document.createElement("span");
+    rate.className = "xvr-velocity-rate";
+    badge.append(createVelocityIcon("trending"), rate);
+    return badge;
   }
 
   function isTrailingSlot(element) {
@@ -278,13 +460,14 @@
     }
   }
 
-  function ensureViewsSlot(actionBar, existingSlot, views) {
+  function ensureViewsSlot(actionBar, existingSlot, id, views) {
     const slot = existingSlot ?? createViewsSlot();
     const pill = slot.querySelector(`.${PILL_CLASS}`);
     const icon = slot.querySelector(".xvr-views-icon");
     const countNode = slot.querySelector(`.${COUNT_CLASS}`);
     const likeSlot = findLikeSlot(actionBar);
     const key = String(views);
+    pill.dataset.postId = id;
     if (slot.dataset.views !== key) {
       slot.dataset.views = key;
       countNode.textContent = formatViews(views);
@@ -308,6 +491,249 @@
     }
   }
 
+  function findMenuButton(body, actionBar) {
+    const caret = ownElements(body, '[data-testid="caret"]').find(el => !actionBar?.contains(el));
+    if (caret) return caret;
+    const xdsTrigger = ownElements(body, 'button[data-slot="xds-menu-trigger"]').find(
+      el => !actionBar?.contains(el) && !el.closest('[role="group"], [data-engagement-action]'),
+    );
+    if (xdsTrigger) return xdsTrigger;
+    return ownElements(body, "button[aria-label]").find(el => {
+      if (actionBar?.contains(el) || el.closest('[role="group"], [data-engagement-action]')) return false;
+      return MORE_BUTTON_PATTERN.test((el.getAttribute("aria-label") ?? "").trim());
+    }) ?? null;
+  }
+
+  function visibleChildren(node) {
+    return [...node.children].filter(child => {
+      if (child.classList.contains(VELOCITY_CLASS) || child.classList.contains(SLOT_CLASS)) return false;
+      if (child.hasAttribute("data-plasmo-shadow-container")) return false;
+      if (child.matches('button, a, [role="button"]')) return true;
+      if (child.querySelector('button, a, svg, [role="button"]')) return true;
+      return (child.textContent ?? "").trim().length > 0;
+    });
+  }
+
+  function isHorizontalFlex(element) {
+    if (!element) return false;
+    const style = getComputedStyle(element);
+    return style.display.includes("flex") && !style.flexDirection.startsWith("column");
+  }
+
+  function findVelocitySlot(body, actionBar) {
+    const caret = findMenuButton(body, actionBar);
+    if (caret) {
+      const authorArea = ownElements(body, '[data-testid="User-Name"], .x-middot-group')[0]
+        ?? ownElements(body, 'a[href^="/"]').find(link => !actionBar?.contains(link) && !caret.contains(link))
+        ?? null;
+      let rowFallback = null;
+      let node = caret.parentElement;
+      while (node && node !== body) {
+        const kids = visibleChildren(node);
+        const containsAuthor = Boolean(authorArea && (node === authorArea || node.contains(authorArea)));
+        if (!containsAuthor && kids.length >= 2 && isHorizontalFlex(node)) {
+          return { parent: node, before: kids[0] ?? null, place: "top" };
+        }
+        if (containsAuthor) {
+          if (rowFallback && isHorizontalFlex(rowFallback)) {
+            const firstVisible = visibleChildren(rowFallback)[0] ?? rowFallback.firstElementChild;
+            return { parent: rowFallback, before: firstVisible, place: "top" };
+          }
+          // Author info and right-side buttons are direct siblings in the same row:
+          // anchor right before the trailing button run leading up to caret.
+          let caretChild = caret;
+          while (caretChild.parentElement && caretChild.parentElement !== node) {
+            caretChild = caretChild.parentElement;
+          }
+          let anchor = caretChild;
+          while (anchor.previousElementSibling) {
+            const prev = anchor.previousElementSibling;
+            if (prev.classList.contains(VELOCITY_CLASS)) { anchor = prev; continue; }
+            if (authorArea && (prev === authorArea || prev.contains(authorArea))) break;
+            if (prev.matches('button, a, [role="button"]') || prev.querySelector('button, [role="button"]')) {
+              anchor = prev;
+            } else {
+              break;
+            }
+          }
+          return { parent: node, before: anchor, place: "top" };
+        }
+        if (isHorizontalFlex(node)) rowFallback = node;
+        node = node.parentElement;
+      }
+      if (caret.parentElement) {
+        return { parent: caret.parentElement, before: caret, place: "top" };
+      }
+    }
+    if (actionBar) {
+      const trailing = [...actionBar.children].find(child => isTrailingSlot(child)) ?? null;
+      return { parent: actionBar, before: trailing, place: "bar" };
+    }
+    return null;
+  }
+
+  function ensureVelocityBadge(body, actionBar, existingBadge, id, vel) {
+    const slot = findVelocitySlot(body, actionBar);
+    if (!slot) {
+      existingBadge?.remove();
+      return;
+    }
+    const badge = existingBadge ?? createVelocityBadge();
+    const locale = detectLocale();
+    const rateText = formatVelocity(vel.rate);
+    const iconKind = vel.level === "none" ? "trending" : "flame";
+    const titleText = formatVelocityTitle(vel, locale);
+
+    badge.dataset.postId = id;
+    if (badge.dataset.level !== vel.level) badge.dataset.level = vel.level;
+    if (badge.dataset.place !== slot.place) badge.dataset.place = slot.place;
+    const icon = badge.querySelector(".xvr-velocity-icon");
+    if (icon?.getAttribute("data-kind") !== iconKind) {
+      const nextIcon = createVelocityIcon(iconKind);
+      if (icon) icon.replaceWith(nextIcon);
+      else badge.prepend(nextIcon);
+    }
+    const rateNode = badge.querySelector(".xvr-velocity-rate");
+    if (rateNode && rateNode.textContent !== rateText) rateNode.textContent = rateText;
+    if (badge.title !== titleText) badge.title = titleText;
+
+    const alreadyPlaced = badge.parentElement === slot.parent
+      && (slot.before ? badge.nextSibling === slot.before : badge.nextSibling === null);
+    if (!alreadyPlaced) {
+      if (slot.before && slot.before.parentNode === slot.parent) {
+        slot.parent.insertBefore(badge, slot.before);
+      } else {
+        slot.parent.append(badge);
+      }
+    }
+  }
+
+  function ensureHovercard() {
+    if (hovercardEl && hovercardEl.isConnected) return hovercardEl;
+    const el = document.createElement("div");
+    el.className = HOVERCARD_CLASS;
+    el.setAttribute("role", "tooltip");
+    el.hidden = true;
+    (document.documentElement ?? document.body).append(el);
+    hovercardEl = el;
+    return el;
+  }
+
+  function renderHovercard(anchor, metric) {
+    const card = ensureHovercard();
+    const locale = detectLocale();
+    const t = copyForLocale(locale);
+    const vel = metric.vel;
+    const rows = [];
+
+    if (vel) {
+      const trendSuffix = vel.trend === "accelerating" || vel.trend === "cooling"
+        ? ` · ${t.trends[vel.trend]}` : "";
+      rows.push([t.rate, `${formatVelocity(vel.rate)}${trendSuffix}`]);
+      if (vel.within24h && vel.projected24h !== null) {
+        rows.push([t.projected, formatViews(vel.projected24h)]);
+      } else {
+        rows.push([t.projected, t.past24h]);
+      }
+    }
+    rows.push([t.views, numberFormatter.format(metric.views)]);
+    if (vel) rows.push([t.age, formatAge(vel.ageHours, locale)]);
+
+    let footerText = "";
+    if (vel) {
+      if (vel.source === "measured" && vel.gapMs !== null && vel.deltaViews !== null) {
+        footerText = t.footMeasured(Math.max(1, Math.round(vel.gapMs / 60_000)), formatViews(vel.deltaViews));
+      } else {
+        footerText = t.footEstimated(formatAge(vel.ageHours, locale));
+      }
+    }
+
+    card.replaceChildren();
+    const titleEl = document.createElement("div");
+    titleEl.className = "xvr-hc-title";
+    titleEl.textContent = vel ? t.titles[vel.level] : formatTooltip(metric.views);
+    card.append(titleEl);
+
+    const grid = document.createElement("div");
+    grid.className = "xvr-hc-rows";
+    for (const [label, value] of rows) {
+      const row = document.createElement("div");
+      row.className = "xvr-hc-row";
+      const k = document.createElement("span");
+      k.className = "xvr-hc-k";
+      k.textContent = label;
+      const v = document.createElement("span");
+      v.className = "xvr-hc-v";
+      v.textContent = value;
+      row.append(k, v);
+      grid.append(row);
+    }
+    card.append(grid);
+
+    if (footerText) {
+      const foot = document.createElement("div");
+      foot.className = "xvr-hc-foot";
+      foot.textContent = footerText;
+      card.append(foot);
+    }
+
+    card.hidden = false;
+    const rect = anchor.getBoundingClientRect();
+    const cardRect = card.getBoundingClientRect();
+    const gap = 8;
+    const top = rect.top >= cardRect.height + gap + 8
+      ? rect.top - cardRect.height - gap
+      : Math.min(window.innerHeight - cardRect.height - 8, rect.bottom + gap);
+    const left = Math.min(
+      Math.max(8, rect.left + rect.width / 2 - cardRect.width / 2),
+      Math.max(8, window.innerWidth - cardRect.width - 8),
+    );
+    card.style.top = `${Math.round(top)}px`;
+    card.style.left = `${Math.round(left)}px`;
+    card.dataset.open = "true";
+  }
+
+  function hideHovercard() {
+    clearTimeout(showTimer);
+    showTimer = null;
+    activeAnchor = null;
+    if (hovercardEl) {
+      hovercardEl.removeAttribute("data-open");
+      hovercardEl.hidden = true;
+    }
+  }
+
+  document.addEventListener("pointerover", event => {
+    const target = event.target instanceof Element ? event.target : null;
+    const anchor = target?.closest(`.${VELOCITY_CLASS}, .${PILL_CLASS}`);
+    if (!anchor) return;
+    if (anchor === activeAnchor) return;
+    clearTimeout(hideTimer);
+    clearTimeout(showTimer);
+    activeAnchor = anchor;
+    const id = anchor.dataset.postId;
+    const metric = id ? hoverMetrics.get(id) : null;
+    if (!metric) return;
+    showTimer = setTimeout(() => {
+      if (activeAnchor === anchor && anchor.isConnected) {
+        const latest = hoverMetrics.get(id);
+        if (latest) renderHovercard(anchor, latest);
+      }
+    }, 90);
+  }, true);
+
+  document.addEventListener("pointerout", event => {
+    if (!activeAnchor) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target?.closest(`.${VELOCITY_CLASS}, .${PILL_CLASS}`)) return;
+    const related = event.relatedTarget instanceof Element ? event.relatedTarget : null;
+    if (related && activeAnchor.contains(related)) return;
+    clearTimeout(showTimer);
+    hideTimer = setTimeout(hideHovercard, 60);
+  }, true);
+
+  window.addEventListener("scroll", hideHovercard, { passive: true, capture: true });
+
   function storePageView(id, count) {
     const previous = pageViews.get(id);
     if (previous !== undefined && count <= previous) return false;
@@ -323,6 +749,7 @@
   }
 
   function update() {
+    syncThemeAttr();
     const probeIds = [];
     const now = Date.now();
     const detailPage = STATUS_PAGE_PATTERN.test(location.pathname);
@@ -333,24 +760,28 @@
       const existingSlot = ownElements(body, `.${SLOT_CLASS}`)[0]
         ?? (body !== post ? ownElements(post, `.${SLOT_CLASS}`)[0] : null)
         ?? null;
+      const existingVelocity = ownElements(body, `.${VELOCITY_CLASS}`)[0]
+        ?? (body !== post ? ownElements(post, `.${VELOCITY_CLASS}`)[0] : null)
+        ?? null;
       const id = resolvePostId(body) ?? (body !== post ? resolvePostId(post) : null);
       const actionBar = findActionBar(body);
-      if (!id || !actionBar) {
+      if (!id) {
         existingSlot?.remove();
+        existingVelocity?.remove();
         continue;
       }
-      // Avoid duplicating if X (or another view-restoring extension) already renders visible views.
+
       const nativeControl = findNativeViewsControl(body, id, actionBar);
-      if (nativeControl?.visible || (detailPage && hasDetailInlineViews(body, id))) {
-        existingSlot?.remove();
-        continue;
-      }
-      let views = nativeControl?.value ?? null;
-      if (views === null) views = parseGroupViews(actionBar.getAttribute("aria-label") ?? "");
+      const detailInlineViews = detailPage ? findDetailInlineViews(body, id) : null;
+      const nativeVisible = Boolean(nativeControl?.visible || detailInlineViews !== null);
+
+      let views = nativeControl?.value ?? detailInlineViews ?? null;
+      if (views === null && actionBar) views = parseGroupViews(actionBar.getAttribute("aria-label") ?? "");
       if (views === null && pageViews.has(id)) views = pageViews.get(id);
 
       if (views === null) {
         existingSlot?.remove();
+        existingVelocity?.remove();
         if (/^\d{15,22}$/.test(id)) {
           const record = probedAt.get(id);
           if (!record || (record.tries < 3 && now - record.at >= 1500)) {
@@ -360,7 +791,37 @@
         }
         continue;
       }
-      ensureViewsSlot(actionBar, existingSlot, views);
+
+      if (nativeVisible || !actionBar) {
+        existingSlot?.remove();
+      } else {
+        ensureViewsSlot(actionBar, existingSlot, id, views);
+      }
+
+      const createdAt = resolveCreatedAt(body, id);
+      obsStore.record(id, views, now);
+      const previous = Number.isFinite(createdAt)
+        ? obsStore.selectBaseline(id, views, now, createdAt)
+        : null;
+      const engagement = readActionEngagement(actionBar);
+      const vel = Number.isFinite(createdAt)
+        ? computeVelocity({ createdAt, views, now, previous, ...engagement })
+        : null;
+
+      hoverMetrics.set(id, { id, views, vel, createdAt });
+      if (hoverMetrics.size > 2000) {
+        let drop = 0;
+        for (const key of hoverMetrics.keys()) {
+          hoverMetrics.delete(key);
+          if (++drop >= 300) break;
+        }
+      }
+
+      if (vel?.show) {
+        ensureVelocityBadge(body, actionBar, existingVelocity, id, vel);
+      } else {
+        existingVelocity?.remove();
+      }
     }
 
     if (probeIds.length) {
@@ -388,9 +849,15 @@
 
   window.addEventListener("popstate", schedule);
   globalThis.navigation?.addEventListener?.("currententrychange", schedule);
-  new MutationObserver(schedule).observe(document, {
+  new MutationObserver(mutations => {
+    const onlyOwnHovercard = mutations.every(
+      m => hovercardEl && (m.target === hovercardEl || hovercardEl.contains(m.target)),
+    );
+    if (!onlyOwnHovercard) schedule();
+  }).observe(document, {
     subtree: true, childList: true, characterData: true,
-    attributes: true, attributeFilter: ["aria-label", "href"],
+    attributes: true, attributeFilter: ["aria-label", "href", "style"],
   });
+  setInterval(() => { if (!document.hidden) schedule(); }, 60_000);
   schedule();
 })();
