@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "X Views Restore (X 曝光量显示)",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "minimum_chrome_version": "116",
   "description": "Restore post view counts, live hourly view velocity, and 24h view forecasts on X (Twitter) with independent display toggles and zero extra API requests.",
   "permissions": ["storage"],
