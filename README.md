@@ -12,7 +12,7 @@ A minimal, privacy-first, local-only Chrome / Edge extension that restores post 
 - **实时曝光流速 + 24 小时预测**：
   - 在发帖 48 小时内的推文右上角展示实时每小时曝光流速，按热度自动分档：`↗ 198/h`（常规绿字）、`🔥 5.3K/h`（升温浅红胶囊）、`🔥 18.6K/h`（爆款高饱和红底白字）。
   - 鼠标悬停在流速标签或底部曝光量上，即时浮现清晰卡片，查看**当前流速（含加速/回落趋势）、预计 24 小时曝光量、当前精确曝光量与已发布时长**。
-  - 采用基于 Twitter Snowflake ID 的毫秒级发帖时间 + 5 层被动曝光提取 + `sessionStorage` 跨刷新实测差分校准，页面刷新（`F5`）或 X 局部重绘后不会丢失或消失。
+  - 采用基于 Twitter Snowflake ID 的毫秒级发帖时间 + 5 层被动曝光提取 + `localStorage` 跨标签与跨刷新实测差分校准，个人主页、首页与推文详情页流速完全一致，页面刷新（`F5`）或 X 局部重绘后不会丢失或消失。
 - **原生视觉风格**：使用 X 原生柱状图图标与排版，自动适配浅色 / 暗蓝 / 纯黑主题，经典版与新版 Tailwind 操作栏亚像素对齐；若 X 页面本身已显示曝光量则自动跳过，不会重复显示。
 - **独立开关，即时生效**：点击浏览器工具栏的插件图标即可弹出设置卡片，分别一键开关 **「显示曝光量」** 和 **「显示实时流速」**，修改后无需刷新 X 页面立即生效。
 - **最小权限 & 零额外请求**：
@@ -25,7 +25,7 @@ A minimal, privacy-first, local-only Chrome / Edge extension that restores post 
 
 ### 方式一：直接下载安装包（推荐，30 秒搞定）
 
-1. 点击页面右侧的 **Releases**，下载最新版本的压缩包（例如 **`x-views-restore-v1.2.1.zip`**）。
+1. 点击页面右侧的 **Releases**，下载最新版本的压缩包（例如 **`x-views-restore-v1.2.2.zip`**）。
 2. 将压缩包解压到本地任意固定文件夹（例如 `~/extensions/x-views-restore`，**不要删除解压后的文件夹**，Chrome 运行扩展需要读取它）。
 3. 在 Chrome 地址栏输入 `chrome://extensions` 回车（Edge 浏览器输入 `edge://extensions`）。
 4. 打开页面右上角的 **「开发者模式」**（Developer mode）开关。
