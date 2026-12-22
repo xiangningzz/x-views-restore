@@ -61,9 +61,16 @@
     const match = /^([\d,，]+(?:\.\d+)?)\s*([KMB万萬亿億]?)(?:\s*(?:次)?(?:浏览(?:量|次数)?|瀏覽(?:量|次數)?|查看(?:次数)?|观看(?:次数)?|觀看(?:次數)?|曝光|件の表示|조회|views?|impressions?))?$/i.exec(label);
     if (!match) return null;
     const units = { "": 1, K: 1e3, M: 1e6, B: 1e9, 万: 1e4, 萬: 1e4, 亿: 1e8, 億: 1e8 };
-    const unit = match[2].toUpperCase();
-    const value = Math.round(Number(match[1].replace(/[,，]/g, "")) * (units[unit] ?? units[match[2]] ?? 1));
-    return Number.isSafeInteger(value) && value >= 0 ? value : null;
+    const unitKey = match[2].toUpperCase();
+    const unitScale = units[unitKey] ?? units[match[2]] ?? 1;
+    const value = Math.round(Number(match[1].replace(/[,，]/g, "")) * unitScale);
+    if (!Number.isSafeInteger(value) || value < 0) return null;
+    const approximate = Boolean(match[2]);
+    if (!approximate) return { value, approximate: false };
+    const decIndex = match[1].indexOf(".");
+    const decimals = decIndex >= 0 ? match[1].length - decIndex - 1 : 0;
+    const step = Math.max(1, Math.round(unitScale / Math.pow(10, decimals)));
+    return { value, approximate: true, step };
   }
 
   function parseGroupViews(text) {
@@ -71,6 +78,23 @@
     const match = /(?:^|[\s、,，·•])([\d,，]+(?:\.\d+)?)\s*([KMB万萬亿億]?)\s*(?:次)?(?:观看(?:次数)?|觀看(?:次數)?|浏览(?:量|次数)?|瀏覽(?:量|次數)?|查看(?:次数)?|曝光|件の表示|조회|views?|impressions?)(?=$|[\s。.,，、·•])/i.exec(text);
     if (!match) return null;
     return parseViews(`${match[1]}${match[2]}`);
+  }
+
+  function isCompatibleExact(exactViews, approxMetric) {
+    if (!Number.isSafeInteger(exactViews) || exactViews < 0) return false;
+    if (!approxMetric || !approxMetric.approximate) return true;
+    const step = Number.isFinite(approxMetric.step) && approxMetric.step > 0
+      ? approxMetric.step
+      : Math.max(100, Math.round(approxMetric.value * 0.1));
+    const minBound = Math.max(0, approxMetric.value - Math.floor(step / 2));
+    const maxBound = approxMetric.value + Math.max(step * 2, Math.round(approxMetric.value * 0.25));
+    return exactViews >= minBound && exactViews <= maxBound;
+  }
+
+  function pickBestMetric(candidates) {
+    return candidates.find(item => item && Number.isSafeInteger(item.value) && item.value >= 0 && !item.approximate)
+      ?? candidates.find(item => item && Number.isSafeInteger(item.value) && item.value >= 0)
+      ?? null;
   }
 
   function detectLocale() {
@@ -286,16 +310,16 @@
       return href.split(/[?#]/, 1)[0].endsWith(`/status/${id}/analytics`);
     });
     if (analyticsLink) {
-      const value = parseViews(analyticsLink.getAttribute("aria-label") ?? "") ?? parseViews(analyticsLink.innerText);
-      if (value !== null) return { visible: !isHiddenInsidePost(analyticsLink, post), value };
+      const metric = parseViews(analyticsLink.getAttribute("aria-label") ?? "") ?? parseViews(analyticsLink.innerText);
+      if (metric) return { visible: !isHiddenInsidePost(analyticsLink, post), metric };
     }
     if (!actionBar) return null;
     for (const control of actionBar.querySelectorAll("button[aria-label], a[aria-label]")) {
       if (control.closest(`.${SLOT_CLASS}`)) continue;
       const label = control.getAttribute("aria-label") ?? "";
       if (!VIEW_LABEL_PATTERN.test(label)) continue;
-      const value = parseViews(label) ?? parseViews(control.innerText);
-      if (value !== null) return { visible: !isHiddenInsidePost(control, post), value };
+      const metric = parseViews(label) ?? parseViews(control.innerText);
+      if (metric) return { visible: !isHiddenInsidePost(control, post), metric };
     }
     return null;
   }
@@ -305,9 +329,18 @@
       if (link.closest('[role="group"]')) continue;
       const href = link.getAttribute("href") ?? "";
       if (!href.includes(`/status/${id}`)) continue;
-      if (VIEW_LABEL_PATTERN.test(link.innerText)) {
-        const value = parseViews(link.innerText);
-        if (value !== null) return value;
+      const text = link.innerText;
+      if (VIEW_LABEL_PATTERN.test(text)) {
+        const metric = parseViews(text) ?? parseGroupViews(text);
+        if (metric) return metric;
+      }
+      const row = link.parentElement;
+      if (row && row !== post && !row.closest('[role="group"]')) {
+        const rowText = row.innerText;
+        if (rowText && rowText.length <= 120 && VIEW_LABEL_PATTERN.test(rowText)) {
+          const metric = parseGroupViews(rowText);
+          if (metric) return metric;
+        }
       }
     }
     return null;
@@ -860,16 +893,26 @@
       }
 
       const nativeControl = findNativeViewsControl(body, id, actionBar);
-      const detailInlineViews = detailPage ? findDetailInlineViews(body, id) : null;
-      const nativeVisible = Boolean(nativeControl?.visible || detailInlineViews !== null);
+      const detailInlineMetric = detailPage ? findDetailInlineViews(body, id) : null;
+      const nativeVisible = Boolean(nativeControl?.visible || detailInlineMetric !== null);
+      const groupMetric = actionBar ? parseGroupViews(actionBar.getAttribute("aria-label") ?? "") : null;
+      const liveApprox = nativeControl?.metric?.approximate ? nativeControl.metric
+        : (groupMetric?.approximate ? groupMetric : (detailInlineMetric?.approximate ? detailInlineMetric : null));
+      const pageMetric = pageViews.has(id) && isCompatibleExact(pageViews.get(id), liveApprox)
+        ? { value: pageViews.get(id), approximate: false }
+        : null;
+      let bestMetric = pickBestMetric([nativeControl?.metric, groupMetric, pageMetric, detailInlineMetric]);
+      const needsExactProbe = !bestMetric || bestMetric.approximate;
+      let obsAt = now;
+      if (bestMetric?.approximate) {
+        const cached = obsStore.latest(id);
+        if (cached && isCompatibleExact(cached.views, bestMetric) && now - cached.at <= 30 * 60 * 1000) {
+          bestMetric = { value: cached.views, approximate: false };
+          obsAt = cached.at;
+        }
+      }
 
-      let views = nativeControl?.value ?? detailInlineViews ?? null;
-      if (views === null && actionBar) views = parseGroupViews(actionBar.getAttribute("aria-label") ?? "");
-      if (views === null && pageViews.has(id)) views = pageViews.get(id);
-
-      if (views === null) {
-        existingSlot?.remove();
-        existingVelocity?.remove();
+      if (needsExactProbe) {
         if (/^\d{15,22}$/.test(id)) {
           const record = probedAt.get(id);
           if (!record || (record.tries < 3 && now - record.at >= 1500)) {
@@ -877,8 +920,13 @@
             probedAt.set(id, { tries: (record?.tries ?? 0) + 1, at: now });
           }
         }
+      }
+      if (!bestMetric) {
+        existingSlot?.remove();
+        existingVelocity?.remove();
         continue;
       }
+      const views = bestMetric.value;
 
       if (!settings.showViews || nativeVisible || !actionBar) {
         existingSlot?.remove();
@@ -892,13 +940,16 @@
       }
 
       const createdAt = resolveCreatedAt(body, id);
-      obsStore.record(id, views, now);
-      const previous = Number.isFinite(createdAt)
-        ? obsStore.selectBaseline(id, views, now, createdAt)
+      if (!bestMetric.approximate && obsAt === now) {
+        const recorded = obsStore.record(id, views, now);
+        if (recorded) obsAt = recorded.at;
+      }
+      const previous = !bestMetric.approximate && Number.isFinite(createdAt)
+        ? obsStore.selectBaseline(id, views, obsAt, createdAt)
         : null;
       const engagement = readActionEngagement(actionBar);
       const vel = Number.isFinite(createdAt)
-        ? computeVelocity({ createdAt, views, now, previous, ...engagement })
+        ? computeVelocity({ createdAt, views, now, observedAt: obsAt, previous, ...engagement })
         : null;
 
       hoverMetrics.set(id, { id, views, vel, createdAt });

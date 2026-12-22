@@ -173,38 +173,86 @@ globalThis.XViewsVelocity = (() => {
     return `${(Math.round(rounded / 100_000) / 10).toFixed(1).replace(/\.0$/, "")}M/h`;
   }
 
-  function createObservationStore(storageKey, maxEntries = 300) {
+  function createObservationStore(storageKey, maxEntries = 250) {
     const entries = new Map();
     let saveTimer = null;
 
-    try {
-      const raw = globalThis.sessionStorage?.getItem(storageKey);
-      if (raw) {
+    function resolveBackend() {
+      try {
+        if (globalThis.localStorage) return globalThis.localStorage;
+      } catch { /* Fall back to sessionStorage. */ }
+      try {
+        if (globalThis.sessionStorage) return globalThis.sessionStorage;
+      } catch { /* Memory-only fallback. */ }
+      return null;
+    }
+
+    function mergeRaw(raw) {
+      if (!raw) return;
+      try {
         const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object") {
-          const cutoff = Date.now() - MAX_AGE_HOURS * HOUR_MS;
-          for (const [id, list] of Object.entries(parsed)) {
-            if (!/^\d{1,22}$/.test(id) || !Array.isArray(list)) continue;
-            const valid = list.filter(item => item && isCount(item.views) && isCount(item.at) && item.at >= cutoff);
-            if (valid.length) entries.set(id, valid.slice(-8));
+        if (!parsed || typeof parsed !== "object") return;
+        const cutoff = Date.now() - MAX_AGE_HOURS * HOUR_MS;
+        for (const [id, list] of Object.entries(parsed)) {
+          if (!/^\d{1,22}$/.test(id) || !Array.isArray(list)) continue;
+          const valid = list.filter(item => item && isCount(item.views) && isCount(item.at) && item.at >= cutoff);
+          if (!valid.length) continue;
+          const existing = entries.get(id) ?? [];
+          const combined = [...existing, ...valid].sort((a, b) => a.at - b.at);
+          const deduped = [];
+          for (const pt of combined) {
+            const prev = deduped[deduped.length - 1];
+            if (prev && Math.abs(pt.at - prev.at) < 1000) {
+              if (pt.views > prev.views) { prev.views = pt.views; prev.at = pt.at; }
+            } else if (!prev || pt.views >= prev.views) {
+              deduped.push({ views: pt.views, at: pt.at });
+            }
           }
+          if (deduped.length > 8) deduped.splice(1, deduped.length - 8);
+          if (deduped.length) entries.set(id, deduped);
         }
+      } catch { /* Ignore corrupt storage data. */ }
+    }
+
+    const backend = resolveBackend();
+    if (backend) {
+      try { mergeRaw(backend.getItem(storageKey)); } catch { /* Ignore storage errors. */ }
+    }
+    try {
+      if (globalThis.sessionStorage && backend !== globalThis.sessionStorage) {
+        mergeRaw(globalThis.sessionStorage.getItem(storageKey));
       }
-    } catch { /* Ignore unavailable or corrupt sessionStorage. */ }
+    } catch { /* Ignore storage errors. */ }
+
+    if (typeof globalThis.addEventListener === "function") {
+      globalThis.addEventListener("storage", event => {
+        if (event.key === storageKey && event.newValue) mergeRaw(event.newValue);
+      });
+      globalThis.addEventListener("pagehide", flush);
+    }
+    if (typeof globalThis.document?.addEventListener === "function") {
+      globalThis.document.addEventListener("visibilitychange", () => {
+        if (globalThis.document.hidden) flush();
+      });
+    }
 
     function flush() {
-      saveTimer = null;
+      if (saveTimer !== null) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+      }
+      const store = resolveBackend();
+      if (!store) return;
       try {
-        if (!globalThis.sessionStorage) return;
         const payload = {};
         for (const [id, list] of entries) payload[id] = list;
-        globalThis.sessionStorage.setItem(storageKey, JSON.stringify(payload));
+        store.setItem(storageKey, JSON.stringify(payload));
       } catch { /* Ignore quota or privacy-mode storage errors. */ }
     }
 
     function scheduleSave() {
       if (saveTimer !== null) return;
-      saveTimer = setTimeout(flush, 1500);
+      saveTimer = setTimeout(flush, 120);
     }
 
     function record(id, views, at) {
@@ -224,13 +272,11 @@ globalThis.XViewsVelocity = (() => {
         return list[0];
       }
       const last = list[list.length - 1];
-      if (views < last.views) return last;
+      if (views <= last.views) return last;
       if (at - last.at < 3 * 60 * 1000) {
-        if (views > last.views) {
-          last.views = views;
-          last.at = at;
-          scheduleSave();
-        }
+        last.views = views;
+        last.at = at;
+        scheduleSave();
         return last;
       }
       list.push({ views, at });
@@ -240,6 +286,11 @@ globalThis.XViewsVelocity = (() => {
       }
       scheduleSave();
       return list[list.length - 1];
+    }
+
+    function latest(id) {
+      const list = entries.get(id);
+      return list && list.length ? list[list.length - 1] : null;
     }
 
     function selectBaseline(id, currentViews, obsTime, createdAt) {
@@ -255,7 +306,7 @@ globalThis.XViewsVelocity = (() => {
       return null;
     }
 
-    return { record, selectBaseline };
+    return { record, latest, selectBaseline };
   }
 
   return {
