@@ -118,6 +118,8 @@ async function check() {
 
     const homeUrl = "https://x.com/home";
     const homeApiPath = "/i/api/graphql/fixture/HomeTimeline";
+    const otherProfileUrl = "https://x.com/MaxForAI";
+    const otherProfileRscUrl = "https://x.com/MaxForAI?_rsc=fixture1";
     const enUrl = "https://x.com/exampleuser";
 
     const makeSnowflake = (ms, seq = 1n) => String(((BigInt(ms) - 1288834974657n) << 22n) | seq);
@@ -131,6 +133,10 @@ async function check() {
     const idNarrowCard = makeSnowflake(nowMs - 2 * 3_600_000, 17n);
     const idCrowdedHeader = makeSnowflake(nowMs - 2 * 3_600_000, 18n);
     const idConsistency = makeSnowflake(nowMs - 6 * 3_600_000, 19n);
+    const idRscNoteTweet = makeSnowflake(nowMs - 13 * 3_600_000, 20n);
+    const idRscPinnedOld = makeSnowflake(nowMs - 22 * 86_400_000, 21n);
+    const idRscSpa = makeSnowflake(nowMs - 4 * 3_600_000, 22n);
+    const idRelayStore = makeSnowflake(nowMs - 5 * 3_600_000, 23n);
     const detailConsistencyUrl = `https://x.com/author/status/${idConsistency}`;
     const idNativeBtn = "2132725026411642991";
     const idGroupAria = "2132725026411642992";
@@ -465,6 +471,126 @@ async function check() {
       </div>
     </body></html>`;
 
+    // Simulate Next.js x-web other-user profile: NO views in profile DOM, multi-chunk self.__next_f.push
+    // containing a >10KB note_tweet + nested User.rest_id before views, a 22-day-old pinned post,
+    // an SPA ?_rsc= text/x-component payload with Relay base64 Tweet ID, and a Relay RecordSource-only card.
+    const longNoteBody = "A".repeat(10_500);
+    const rscLine1 = `1a:${JSON.stringify({
+      data: {
+        tweet_results: {
+          result: {
+            __typename: "Tweet",
+            rest_id: idRscNoteTweet,
+            core: { user_results: { result: { __typename: "User", rest_id: "1699797396589588480", legacy: { screen_name: "MaxForAI" } } } },
+            note_tweet: { is_expandable: true, note_tweet_results: { result: { text: longNoteBody } } },
+            views: { count: "24738", state: "EnabledWithCount" },
+          },
+        },
+        pinned: {
+          __typename: "Tweet",
+          id: Buffer.from(`Tweet:${idRscPinnedOld}`).toString("base64"),
+          core: { user_results: { result: { __typename: "User", rest_id: "1699797396589588480" } } },
+          views: { count: "9420", state: "EnabledWithCount" },
+        },
+      },
+    })}\n`;
+    const rscChunkA = rscLine1.slice(0, 4000);
+    const rscChunkB = rscLine1.slice(4000, 8000);
+    const rscChunkC = rscLine1.slice(8000);
+    const otherProfileRscBody = `2b:${JSON.stringify({
+      entry: {
+        __typename: "TweetWithVisibilityResults",
+        tweet: {
+          id: Buffer.from(`Tweet:${idRscSpa}`).toString("base64"),
+          views: { count: "18250" },
+        },
+      },
+    })}\n`;
+    const otherProfileHtml = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><style>
+      body { margin: 0; font: 14px system-ui; background: #fff; }
+      .card { padding: 12px 16px; width: 598px; box-sizing: border-box; }
+      .hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+      .hdr-right { display: flex; align-items: center; gap: 4px; }
+      .bar { display: flex; align-items: center; width: 534px; height: 20px; }
+      .slot { flex: 1 1 0%; min-width: 0; }
+      .trailing { flex: none; display: flex; }
+    </style></head><body>
+      <div id="rsc-note-tweet" class="card" role="article" data-href="/MaxForAI/status/${idRscNoteTweet}">
+        <a aria-hidden="true" href="/MaxForAI/status/${idRscNoteTweet}" tabindex="-1"></a>
+        <article>
+          <div class="hdr">
+            <div data-testid="User-Name"><a href="/MaxForAI">Max For AI</a><a href="/MaxForAI/status/${idRscNoteTweet}">13小时</a></div>
+            <div class="hdr-right"><button data-testid="caret" aria-label="更多">…</button></div>
+          </div>
+          <p>刚刚，表征王通过视频方式考察了 OpenAI 最新Ada模型的研发工作。<button type="button">显示更多</button></p>
+          <div role="group" class="bar" aria-label="9 条回复、4 转帖、135 次点赞、17 次收藏">
+            <div class="slot" data-engagement-action="reply"><button aria-label="9 条回复">9</button></div>
+            <div class="slot" data-engagement-action="like"><button aria-label="135 次点赞">135</button></div>
+            <div class="trailing"><button aria-label="书签">🔖</button></div>
+          </div>
+        </article>
+      </div>
+      <div id="rsc-pinned-old" class="card" role="article" data-href="/MaxForAI/status/${idRscPinnedOld}">
+        <a aria-hidden="true" href="/MaxForAI/status/${idRscPinnedOld}" tabindex="-1"></a>
+        <article>
+          <div class="hdr">
+            <div data-testid="User-Name"><a href="/MaxForAI">Max For AI</a><a href="/MaxForAI/status/${idRscPinnedOld}">11月30日</a></div>
+            <div class="hdr-right"><button data-testid="caret" aria-label="更多">…</button></div>
+          </div>
+          <div role="group" class="bar" aria-label="13 条回复、5 转帖、72 次点赞">
+            <div class="slot" data-engagement-action="reply"><button aria-label="13 条回复">13</button></div>
+            <div class="slot" data-engagement-action="like"><button aria-label="72 次点赞">72</button></div>
+            <div class="trailing"><button aria-label="书签">🔖</button></div>
+          </div>
+        </article>
+      </div>
+      <div id="rsc-spa-card" class="card" role="article" data-href="/MaxForAI/status/${idRscSpa}">
+        <article>
+          <div class="hdr">
+            <div data-testid="User-Name"><a href="/MaxForAI">Max For AI</a></div>
+            <div class="hdr-right"><button data-testid="caret" aria-label="更多">…</button></div>
+          </div>
+          <div role="group" class="bar" aria-label="6 条回复、42 次点赞">
+            <div class="slot" data-engagement-action="reply"><button aria-label="6 条回复">6</button></div>
+            <div class="slot" data-engagement-action="like"><button aria-label="42 次点赞">42</button></div>
+            <div class="trailing"><button aria-label="书签">🔖</button></div>
+          </div>
+        </article>
+      </div>
+      <div id="relay-store-card" class="card" role="article" data-href="/MaxForAI/status/${idRelayStore}">
+        <a aria-hidden="true" href="/MaxForAI/status/${idRelayStore}" tabindex="-1"></a>
+        <article>
+          <div class="hdr">
+            <div data-testid="User-Name"><a href="/MaxForAI">Max For AI</a><a href="/MaxForAI/status/${idRelayStore}">5小时</a></div>
+            <div class="hdr-right"><button data-testid="caret" aria-label="更多">…</button></div>
+          </div>
+          <div role="group" class="bar" aria-label="20 条回复、110 次点赞">
+            <div class="slot" data-engagement-action="reply"><button aria-label="20 条回复">20</button></div>
+            <div class="slot" data-engagement-action="like"><button aria-label="110 次点赞">110</button></div>
+            <div class="trailing"><button aria-label="书签">🔖</button></div>
+          </div>
+        </article>
+      </div>
+      <script>(self.__next_f=self.__next_f||[]).push([1,${JSON.stringify(rscChunkA)}]);</script>
+      <script>(self.__next_f=self.__next_f||[]).push([1,${JSON.stringify(rscChunkB)}]);</script>
+      <script>(self.__next_f=self.__next_f||[]).push([1,${JSON.stringify(rscChunkC)}]);</script>
+      <script>
+        // Attach a simulated React 19 Relay context fiber with masked props (no views on props, only in Relay RecordSource).
+        const relayArticle = document.querySelector('#relay-store-card article');
+        const relayRecords = {
+          [btoa("Tweet:${idRelayStore}")]: { __typename: "Tweet", id: btoa("Tweet:${idRelayStore}"), views: { __ref: "client:views:${idRelayStore}" } },
+          "client:views:${idRelayStore}": { count: "63400" },
+        };
+        const relaySource = { get: k => relayRecords[k], getRecordIDs: () => Object.keys(relayRecords) };
+        relayArticle.__reactFiber$relay = {
+          memoizedProps: { masked: true },
+          dependencies: { firstContext: { context: { _currentValue: { environment: { getStore: () => ({ getSource: () => relaySource }) } } }, next: null } },
+          return: null,
+        };
+        setTimeout(() => { fetch(${JSON.stringify(otherProfileRscUrl)}); }, 80);
+      </script>
+    </body></html>`;
+
     const enHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body>
       <div id="en-card" role="link">
         <a aria-hidden="true" href="/exampleuser/status/${idEn}" tabindex="-1"></a>
@@ -488,6 +614,11 @@ async function check() {
         body = zhHtml;
       } else if (params.request.url === detailConsistencyUrl) {
         body = detailConsistencyHtml;
+      } else if (params.request.url === otherProfileUrl) {
+        body = otherProfileHtml;
+      } else if (params.request.url === otherProfileRscUrl) {
+        contentType = "text/x-component; charset=utf-8";
+        body = otherProfileRscBody;
       } else if (params.request.url === enUrl) {
         body = enHtml;
       } else if (new URL(params.request.url).pathname === homeApiPath) {
@@ -714,7 +845,7 @@ async function check() {
       if (popupInit?.version) break;
       await delay(50);
     }
-    assert.deepEqual(popupInit, { views: true, velocity: true, version: "v1.2.2" });
+    assert.deepEqual(popupInit, { views: true, velocity: true, version: "v1.2.3" });
 
     if (process.argv[2]) {
       await sendTo(popupTab, "Emulation.setDeviceMetricsOverride", {
@@ -751,6 +882,7 @@ async function check() {
     // 4) Turn views back ON -> both visible again.
     await evalPopup(`document.getElementById('toggleViews').click()`);
     const restoredCounts = await waitCounts(true, true);
+    await cdp.send("Target.closeTarget", { targetId: popupTargetId });
 
     // Verify Profile/Home vs Detail page show IDENTICAL velocity even when Detail page renders abbreviated "1.3万 浏览".
     const homeConsistencyVel = await evaluate(`document.querySelector('#consistency-card .xvr-velocity')?.textContent ?? null`);
@@ -774,6 +906,32 @@ async function check() {
     assert.equal(detailConsistency.level, homeConsistencyLevel);
     assert.equal(detailConsistency.viewsSlots, 0, "Must not duplicate detail inline views");
 
+    await send("Page.navigate", { url: otherProfileUrl });
+    let otherProfileState;
+    for (let attempt = 0; attempt < 50; attempt++) {
+      otherProfileState = await evaluate(`(() => ({
+        noteViews: document.querySelector('#rsc-note-tweet .xvr-views-count')?.textContent ?? null,
+        noteVel: document.querySelector('#rsc-note-tweet .xvr-velocity')?.textContent ?? null,
+        pinnedViews: document.querySelector('#rsc-pinned-old .xvr-views-count')?.textContent ?? null,
+        pinnedVelCount: document.querySelectorAll('#rsc-pinned-old .xvr-velocity').length,
+        spaViews: document.querySelector('#rsc-spa-card .xvr-views-count')?.textContent ?? null,
+        spaVel: document.querySelector('#rsc-spa-card .xvr-velocity')?.textContent ?? null,
+        relayViews: document.querySelector('#relay-store-card .xvr-views-count')?.textContent ?? null,
+        relayVel: document.querySelector('#relay-store-card .xvr-velocity')?.textContent ?? null,
+      }))()`);
+      if (otherProfileState.noteViews && otherProfileState.pinnedViews
+        && otherProfileState.spaViews && otherProfileState.relayViews) break;
+      await delay(100);
+    }
+    assert.equal(otherProfileState.noteViews, "2.4万", "Long-form RSC note_tweet (>10KB before views + nested User.rest_id) must display views");
+    assert.ok(otherProfileState.noteVel, "13h old long-form note_tweet must display velocity");
+    assert.equal(otherProfileState.pinnedViews, "9420", "Old pinned post (>48h) must still display views");
+    assert.equal(otherProfileState.pinnedVelCount, 0, "Old pinned post (>48h) must NOT display velocity");
+    assert.equal(otherProfileState.spaViews, "1.8万", "SPA ?_rsc= text/x-component TweetWithVisibilityResults must display views");
+    assert.ok(otherProfileState.spaVel, "4h old SPA RSC post must display velocity");
+    assert.equal(otherProfileState.relayViews, "6.3万", "Relay RecordSource-only masked fiber post must display views");
+    assert.ok(otherProfileState.relayVel, "5h old Relay RecordSource post must display velocity");
+
     await send("Page.navigate", { url: enUrl });
     let enState;
     for (let attempt = 0; attempt < 40; attempt++) {
@@ -787,7 +945,7 @@ async function check() {
     assert.equal(enState.count, "185.4K");
     assert.equal(enState.title, "185,400 views");
 
-    console.log(JSON.stringify({ ok: true, extensionId: pkg.id, zhState, align, reorderedOk, popupInit, restoredCounts, enState }));
+    console.log(JSON.stringify({ ok: true, extensionId: pkg.id, zhState, align, reorderedOk, popupInit, restoredCounts, otherProfileState, enState }));
   } finally {
     await browser.close();
   }
