@@ -130,6 +130,8 @@ async function check() {
     const idLightboxReply = makeSnowflake(nowMs - 3 * 3_600_000, 16n);
     const idNarrowCard = makeSnowflake(nowMs - 2 * 3_600_000, 17n);
     const idCrowdedHeader = makeSnowflake(nowMs - 2 * 3_600_000, 18n);
+    const idConsistency = makeSnowflake(nowMs - 6 * 3_600_000, 19n);
+    const detailConsistencyUrl = `https://x.com/author/status/${idConsistency}`;
     const idNativeBtn = "2132725026411642991";
     const idGroupAria = "2132725026411642992";
     const idGraphql = "2132725026411642993";
@@ -411,6 +413,20 @@ async function check() {
           </div>
         </article>
       </div>
+      <div id="consistency-card" class="card" role="link">
+        <a aria-hidden="true" href="/author/status/${idConsistency}" tabindex="-1"></a>
+        <article>
+          <div class="hdr">
+            <div data-testid="User-Name"><a href="/author">Author</a><a href="/author/status/${idConsistency}">6小时</a></div>
+            <div class="hdr-right"><button data-testid="caret" aria-label="更多">…</button></div>
+          </div>
+          <div role="group" class="bar" aria-label="18 回复、2 转帖、70 点赞、13480 次观看">
+            <div class="slot" data-engagement-action="reply"><button class="x-engagement-button" aria-label="18 回复"><span class="x-engagement-pill">18</span></button></div>
+            <div class="slot" data-engagement-action="like"><button class="x-engagement-button" aria-label="70 点赞"><span class="x-engagement-pill">70</span></button></div>
+            <div class="trailing"><button aria-label="书签">🔖</button></div>
+          </div>
+        </article>
+      </div>
       <script>
         document.querySelector('#fiber-card article').__reactFiber$mock = {
           memoizedProps: { tweet: { rest_id: '${idFiber}', views: { count: '72154' } } },
@@ -422,6 +438,31 @@ async function check() {
         };
         fetch(${JSON.stringify(homeApiPath)});
       </script>
+    </body></html>`;
+
+    const detailConsistencyHtml = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><style>
+      body { margin: 0; font: 14px system-ui; background: #fff; }
+      .card { padding: 12px 16px; }
+      .hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+      .hdr-right { display: flex; align-items: center; gap: 4px; }
+      .bar { display: flex; align-items: center; width: 534px; height: 20px; }
+      .slot { flex: 1 1 0%; min-width: 0; }
+      .trailing { flex: none; display: flex; }
+    </style></head><body>
+      <div id="detail-consistency" class="card">
+        <article>
+          <div class="hdr">
+            <div data-testid="User-Name"><a href="/author">Author</a></div>
+            <div class="hdr-right"><button aria-label="推广">推广</button><button data-testid="caret" aria-label="更多">…</button></div>
+          </div>
+          <div><a href="/author/status/${idConsistency}">1.3万 浏览</a></div>
+          <div role="group" class="bar" aria-label="18 回复、2 转帖、70 点赞">
+            <div class="slot" data-engagement-action="reply"><button aria-label="18 回复">18</button></div>
+            <div class="slot" data-engagement-action="like"><button aria-label="70 点赞">70</button></div>
+            <div class="trailing"><button aria-label="书签">🔖</button></div>
+          </div>
+        </article>
+      </div>
     </body></html>`;
 
     const enHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body>
@@ -445,6 +486,8 @@ async function check() {
       let contentType = "text/html; charset=utf-8";
       if (params.request.url === homeUrl) {
         body = zhHtml;
+      } else if (params.request.url === detailConsistencyUrl) {
+        body = detailConsistencyHtml;
       } else if (params.request.url === enUrl) {
         body = enHtml;
       } else if (new URL(params.request.url).pathname === homeApiPath) {
@@ -484,6 +527,14 @@ async function check() {
     });
     await send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
 
+    await send("Page.enable");
+    await send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `if (location.origin === "https://x.com" && !localStorage.getItem("xvr_velocity_obs_v1")) {
+        localStorage.setItem("xvr_velocity_obs_v1", JSON.stringify({
+          "${idConsistency}": [{ views: 12880, at: Date.now() - 30 * 60 * 1000 }]
+        }));
+      }`,
+    });
     await send("Page.navigate", { url: homeUrl });
     let zhState;
     for (let attempt = 0; attempt < 40; attempt++) {
@@ -663,7 +714,7 @@ async function check() {
       if (popupInit?.version) break;
       await delay(50);
     }
-    assert.deepEqual(popupInit, { views: true, velocity: true, version: "v1.2.1" });
+    assert.deepEqual(popupInit, { views: true, velocity: true, version: "v1.2.2" });
 
     if (process.argv[2]) {
       await sendTo(popupTab, "Emulation.setDeviceMetricsOverride", {
@@ -700,6 +751,28 @@ async function check() {
     // 4) Turn views back ON -> both visible again.
     await evalPopup(`document.getElementById('toggleViews').click()`);
     const restoredCounts = await waitCounts(true, true);
+
+    // Verify Profile/Home vs Detail page show IDENTICAL velocity even when Detail page renders abbreviated "1.3万 浏览".
+    const homeConsistencyVel = await evaluate(`document.querySelector('#consistency-card .xvr-velocity')?.textContent ?? null`);
+    const homeConsistencyLevel = await evaluate(`document.querySelector('#consistency-card .xvr-velocity')?.dataset.level ?? null`);
+    assert.equal(homeConsistencyVel, "1.2K/h", `Expected 1.2K/h on profile/home, got ${homeConsistencyVel}`);
+    assert.equal(homeConsistencyLevel, "hot");
+    await delay(400); // allow localStorage flush before full navigation
+    await send("Page.navigate", { url: detailConsistencyUrl });
+    let detailConsistency;
+    for (let attempt = 0; attempt < 40; attempt++) {
+      detailConsistency = await evaluate(`(() => ({
+        vel: document.querySelector('#detail-consistency .xvr-velocity')?.textContent ?? null,
+        level: document.querySelector('#detail-consistency .xvr-velocity')?.dataset.level ?? null,
+        viewsSlots: document.querySelectorAll('#detail-consistency .xvr-views-slot').length,
+      }))()`);
+      if (detailConsistency.vel) break;
+      await delay(100);
+    }
+    assert.equal(detailConsistency.vel, homeConsistencyVel,
+      `Detail page velocity (${detailConsistency.vel}) must match profile/home (${homeConsistencyVel})`);
+    assert.equal(detailConsistency.level, homeConsistencyLevel);
+    assert.equal(detailConsistency.viewsSlots, 0, "Must not duplicate detail inline views");
 
     await send("Page.navigate", { url: enUrl });
     let enState;
