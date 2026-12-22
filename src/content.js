@@ -249,6 +249,9 @@
           : null);
     const overlayMatch = /^\/[\w]+\/status\/(\d+)\/?(?:[?#]|$)/.exec(overlayLink?.getAttribute("href") ?? "");
     if (overlayMatch) return overlayMatch[1];
+    const cardHref = post.closest('[role="article"][data-href]')?.getAttribute("data-href") ?? "";
+    const cardMatch = /^\/[\w]+\/status\/(\d+)\/?(?:[?#]|$)/.exec(cardHref);
+    if (cardMatch) return cardMatch[1];
     for (const link of ownElements(post, 'a[href*="/analytics"]')) {
       const match = /^\/[\w]+\/status\/(\d+)\/analytics(?:[?#]|$)/.exec(link.getAttribute("href") ?? "");
       if (match) return match[1];
@@ -915,7 +918,8 @@
       if (needsExactProbe) {
         if (/^\d{15,22}$/.test(id)) {
           const record = probedAt.get(id);
-          if (!record || (record.tries < 3 && now - record.at >= 1500)) {
+          const backoff = record ? 1200 * (1 << Math.min(record.tries - 1, 4)) : 0;
+          if (!record || (record.tries < 6 && now - record.at >= backoff)) {
             probeIds.push(id);
             probedAt.set(id, { tries: (record?.tries ?? 0) + 1, at: now });
           }
@@ -1015,9 +1019,17 @@
     });
   }
 
-  window.addEventListener("popstate", schedule);
+  function syncCachedViews() {
+    window.postMessage({ type: MESSAGE_PROBE, ids: [], syncAll: true }, location.origin);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => { syncCachedViews(); schedule(); }, { once: true });
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) schedule(); });
+  window.addEventListener("popstate", () => { syncCachedViews(); schedule(); });
   window.addEventListener("resize", schedule, { passive: true });
-  globalThis.navigation?.addEventListener?.("currententrychange", schedule);
+  globalThis.navigation?.addEventListener?.("currententrychange", () => { syncCachedViews(); schedule(); });
   new MutationObserver(mutations => {
     const onlyOwnHovercard = mutations.every(
       m => hovercardEl && (m.target === hovercardEl || hovercardEl.contains(m.target)),
@@ -1028,5 +1040,6 @@
     attributes: true, attributeFilter: ["aria-label", "href", "style"],
   });
   setInterval(() => { if (!document.hidden) schedule(); }, 60_000);
+  syncCachedViews();
   schedule();
 })();
